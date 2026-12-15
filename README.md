@@ -133,4 +133,4 @@ docs/              The guides linked above
 
 ## License
 
-See the repository for license details.
+[MIT](LICENSE) © 2026 botnick. Free for anyone to use, self-host, modify and redistribute, commercial use included. The one condition is credit: keep the copyright and license notice in your copy. A link back to this repo is appreciated.
