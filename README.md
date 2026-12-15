@@ -133,4 +133,5 @@ docs/              The guides linked above
 
 ## License
 
-See the repository for license details.
+[MIT](LICENSE) © botnick. Free to use, modify and distribute — just keep the
+copyright and license notice.
