@@ -14,7 +14,7 @@
 
 <sub>Screenshots show the real app running locally with sample data. "Northpeak" is a made-up brand.</sub>
 
-**Jump to:** [Screenshots](#screenshots) · [Features](#features) · [Deploy](#deploy-your-own-url-shortener) · [Local setup](#quick-start-local-5-minutes) · [API and MCP](#rest-api-and-mcp-server) · [Docs](#documentation) · [FAQ](#faq)
+**[Website](https://botnick.github.io/shortlink/)** · **Jump to:** [Screenshots](#screenshots) · [Features](#features) · [Deploy](#deploy-your-own-url-shortener) · [Local setup](#quick-start-local-5-minutes) · [API and MCP](#rest-api-and-mcp-server) · [Docs](#documentation) · [FAQ](#faq)
 
 ## Why self-host your short links?
 
@@ -205,7 +205,7 @@ worker/            Hono backend — JSON API, redirect hot path, MCP server, cli
 src/               React SPA (pages, shadcn-style UI)
 shared/            DTOs + brand-page renderers shared by Worker + client
 drizzle/           Generated SQL migrations (drizzle/sqlite mirrors them for D1)
-docs/              The guides linked above
+docs/              The guides linked above, plus the project website (index.html, served by GitHub Pages)
 ```
 
 ## License

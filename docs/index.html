@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shortlink: Free Self-Hosted URL Shortener on Cloudflare</title>
+<meta name="description" content="Open-source, self-hosted URL shortener for your own domain. QR code generator, click analytics, country routing, REST API and MCP server on Cloudflare Workers.">
+<link rel="canonical" href="https://botnick.github.io/shortlink/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#c42a1a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shortlink">
+<meta property="og:url" content="https://botnick.github.io/shortlink/">
+<meta property="og:title" content="Shortlink: free, self-hosted URL shortener">
+<meta property="og:description" content="Branded short links, QR codes and click analytics on your own domain. Open source, runs on Cloudflare Workers.">
+<meta property="og:image" content="https://botnick.github.io/shortlink/images/og-shortlink.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shortlink, a self-hosted URL shortener, next to its dashboard of branded short links">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Shortlink: free, self-hosted URL shortener">
+<meta name="twitter:description" content="Branded short links, QR codes and click analytics on your own domain. Open source, runs on Cloudflare Workers.">
+<meta name="twitter:image" content="https://botnick.github.io/shortlink/images/og-shortlink.png">
+<meta name="twitter:image:alt" content="Shortlink, a self-hosted URL shortener, next to its dashboard of branded short links">
+<link rel="preload" href="fonts/plex-700.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","@id":"https://botnick.github.io/shortlink/#website","url":"https://botnick.github.io/shortlink/","name":"Shortlink","inLanguage":"en"},
+{"@type":"SoftwareApplication","name":"Shortlink","url":"https://botnick.github.io/shortlink/","description":"Open-source, self-hosted URL shortener with QR codes, click analytics, a REST API and an MCP server, running on Cloudflare Workers.","applicationCategory":"BusinessApplication","operatingSystem":"Cloudflare Workers","license":"https://github.com/botnick/shortlink/blob/main/LICENSE","image":"https://botnick.github.io/shortlink/images/og-shortlink.png","screenshot":"https://botnick.github.io/shortlink/images/url-shortener-dashboard.webp","sameAs":"https://github.com/botnick/shortlink","author":{"@type":"Person","name":"botnick","url":"https://github.com/botnick"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+]}
+</script>
+<style>
+@font-face{font-family:Plex;src:url(fonts/plex-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/plex-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/plex-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--red:#c42a1a;--red-deep:#9c1d10;--on-red:#ffebe7;--ink:#1d2333;--soft:#525b70;--line:#dde1ea;--bg:#fbfcfd;--tint:#f0f3f7;--shadow:0 24px 48px -20px rgb(29 35 51/.32),0 4px 12px rgb(29 35 51/.08);color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:1.5rem;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1.0625rem/1.65 Plex,ui-sans-serif,system-ui,sans-serif}
+::selection{background:var(--red);color:#fff}
+.hero ::selection{background:#fff;color:var(--red-deep)}
+.wrap{width:min(100% - 2.5rem,72rem);margin-inline:auto}
+img{display:block;max-width:100%;height:auto}
+h1,h2,h3,p,dl,dd,pre{margin:0}
+h1,h2{text-wrap:balance;letter-spacing:-.025em;line-height:1.08}
+h2{font-size:clamp(1.9rem,4vw,2.9rem);margin-bottom:1rem}
+p{text-wrap:pretty;max-width:62ch}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px;border-radius:4px}
+.hero :focus-visible{outline-color:#fff}
+.skip{position:absolute;left:1rem;top:-4rem;background:#fff;color:var(--ink);padding:.6rem 1rem;z-index:2}
+.skip:focus{top:1rem}
+.soft{color:var(--soft)}
+
+.hero{background:linear-gradient(var(--red) calc(100% - clamp(7rem,20vw,17rem)),var(--bg) 0);color:#fff}
+nav{display:flex;align-items:center;gap:1.75rem;padding:1.25rem 0}
+nav a{text-decoration:none;padding:.4rem 0}
+nav a:hover{text-decoration:underline}
+.brand{display:flex;align-items:center;gap:.65rem;font-weight:700;font-size:1.2rem;margin-right:auto}
+.brand img{background:#fff;border-radius:9px;padding:3px}
+h1{font-size:clamp(2.6rem,7.4vw,5.6rem);max-width:13ch;margin-top:clamp(2.5rem,6vw,5rem)}
+.intro{display:grid;gap:1.75rem 3rem;margin-top:1.75rem;align-items:end}
+.intro p{font-size:1.2rem;color:var(--on-red);max-width:46ch}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.btn{display:inline-flex;align-items:center;gap:.55rem;min-height:3rem;padding:.65rem 1.3rem;border-radius:.5rem;font-weight:600;text-decoration:none;border:1px solid transparent;transition:background-color .15s,transform .15s}
+.btn:hover{text-decoration:none}
+.btn:active{transform:scale(.98)}
+.btn-white{background:#fff;color:var(--red-deep)}.btn-white:hover{background:#ffeeea}
+.btn-line{border-color:#ffffff8c}.btn-line:hover{background:var(--red-deep)}
+
+.swap{margin:clamp(3rem,6vw,4.5rem) 0 clamp(2rem,4vw,3rem)}
+.long{color:var(--on-red);overflow-wrap:anywhere;max-width:none}
+.long span{background:linear-gradient(currentColor,currentColor) 0 55%/100% 1px no-repeat;animation:strike .9s cubic-bezier(.16,1,.3,1) .35s backwards}
+.short{font-weight:700;font-size:clamp(1.55rem,5.4vw,3.6rem);letter-spacing:-.03em;line-height:1.2;max-width:none;animation:shorten .9s cubic-bezier(.16,1,.3,1) .8s backwards}
+@keyframes strike{from{background-size:0 1px}}
+@keyframes shorten{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.shot{border-radius:.75rem;box-shadow:var(--shadow);border:1px solid var(--line);background:#fff;width:100%}
+.note{font-size:.9rem;margin-top:1rem}
+
+section{padding:clamp(4.5rem,9vw,8rem) 0 0}
+.lead{display:grid;gap:1rem 4rem;margin-bottom:2.5rem}
+.lead h2{margin:0}
+.side{display:grid;gap:2.5rem;align-items:center}
+.side ul,.plain{padding:0;margin:1.5rem 0 0;list-style:none}
+.side li{padding:.7rem 0;border-top:1px solid var(--line)}
+.routes{margin:1.75rem 0 0;border-bottom:1px solid var(--line)}
+.routes div{display:grid;grid-template-columns:8.5rem 1fr;gap:1rem;padding:.7rem 0;border-top:1px solid var(--line)}
+.routes dt{font-weight:600}.routes dd{color:var(--soft);overflow-wrap:anywhere}
+.phones{background:var(--tint);margin-top:clamp(4.5rem,9vw,8rem);padding:0;overflow:hidden}
+.phones .wrap{display:grid;gap:2.5rem;align-items:center}
+.phones .text{padding-top:4rem}
+.pair{display:flex;gap:1.25rem;justify-content:center;height:clamp(22rem,56vw,36rem)}
+.pair img{width:min(46%,18rem);height:auto;align-self:flex-start;border-radius:1.6rem;border:6px solid var(--ink);box-shadow:var(--shadow)}
+.pair img:first-child{margin-top:3.5rem}.pair img:last-child{margin-top:7rem}
+.more{display:grid;gap:0 4rem;margin-top:2.5rem}
+.more div{padding:1.15rem 0;border-top:1px solid var(--line)}
+.more dt{font-weight:600}.more dd{color:var(--soft)}
+.code{position:relative;background:var(--ink);color:#e9ecf4;border-radius:.75rem;min-width:0}
+.code pre{overflow-x:auto;padding:3.75rem 1.4rem 1.4rem;font:400 .9rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;scrollbar-color:#6b748c transparent}
+.code button{position:absolute;right:.75rem;top:.75rem;font:600 .875rem Plex,sans-serif;color:#fff;background:#363e54;border:0;border-radius:.4rem;padding:.6rem .9rem;cursor:pointer}
+.code button:hover{background:#48516b}.code :focus-visible{outline-color:#fff}
+.faq details{border-top:1px solid var(--line)}
+.faq details:last-child{border-bottom:1px solid var(--line)}
+.faq summary{cursor:pointer;padding:1.1rem 0;font-weight:600;font-size:1.125rem;list-style:none;display:flex;justify-content:space-between;gap:1rem;align-items:center}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary svg{flex:none;color:var(--red);transition:transform .2s}
+.faq [open] summary svg{transform:rotate(45deg)}
+.faq details p{padding:0 2.5rem 1.4rem 0;color:var(--soft)}
+.end{background:var(--red);color:#fff;margin-top:clamp(4.5rem,9vw,8rem);padding:clamp(3.5rem,7vw,6rem) 0}
+.end p{color:var(--on-red);margin-bottom:2rem}
+.end :focus-visible{outline-color:#fff}
+footer{padding:2.25rem 0;color:var(--soft);font-size:.95rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:.75rem 1.75rem}
+footer p{margin-right:auto}
+@media(min-width:56rem){
+.intro{grid-template-columns:1fr auto}
+.lead{grid-template-columns:1fr 1fr;align-items:end}
+.side{grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:4rem}
+.side.flip{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}.side.flip>.text{order:2}
+.phones .wrap{grid-template-columns:5fr 7fr}.phones .text{padding:4rem 0}
+.more{grid-template-columns:1fr 1fr}
+.faq{display:grid;grid-template-columns:5fr 8fr;gap:4rem}
+}
+@media(max-width:40rem){nav{gap:1.1rem}nav .opt{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero">
+  <div class="wrap">
+    <nav aria-label="Main">
+      <a class="brand" href="./"><img src="favicon.svg" width="36" height="36" alt="">Shortlink</a>
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#api">API</a>
+      <a class="opt" href="#faq">FAQ</a>
+      <a href="https://github.com/botnick/shortlink">GitHub</a>
+    </nav>
+    <h1>The URL shortener you host yourself</h1>
+    <div class="intro">
+      <p>Shortlink puts branded short links, QR codes and click analytics on your own domain. It is free, open source and runs on Cloudflare Workers.</p>
+      <div class="actions">
+        <a class="btn btn-white" href="https://deploy.workers.cloudflare.com/?url=https://github.com/botnick/shortlink">Deploy to Cloudflare</a>
+        <a class="btn btn-line" href="https://github.com/botnick/shortlink">View the code</a>
+      </div>
+    </div>
+    <div class="swap">
+      <p class="long"><span>https://www.yoursite.com/collections/winter/sale?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=winter-sale</span></p>
+      <p class="short">go.yoursite.com/winter-sale</p>
+    </div>
+    <img class="shot" src="images/url-shortener-dashboard.webp" width="1800" height="1140" fetchpriority="high" alt="Shortlink dashboard listing branded short links with tags and click counts">
+    <p class="note soft">Every screenshot is the real app with sample data. Northpeak is a made-up brand.</p>
+  </div>
+</header>
+
+<main id="main">
+  <section id="features">
+    <div class="wrap">
+      <div class="lead">
+        <h2>Click analytics that leave the bots out</h2>
+        <p class="soft">See referrers, countries, devices, browsers and operating systems, from the last 24 hours to all time. Visitor IPs are stored only as salted hashes, and raw clicks export to CSV.</p>
+      </div>
+      <img class="shot" src="images/link-click-analytics.webp" width="1800" height="1290" loading="lazy" alt="Link click analytics showing direct and referrer traffic, top referrers and devices">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap side">
+      <div class="text">
+        <h2>A QR code for every link</h2>
+        <p class="soft">Change the frame, shapes, colors and logo, then save the design to the link.</p>
+        <ul>
+          <li>Download as PNG, SVG or JPEG</li>
+          <li>Keep a logo library and reusable presets</li>
+          <li>Edit the destination later without reprinting the code</li>
+        </ul>
+      </div>
+      <img class="shot" src="images/qr-code-generator.webp" width="1800" height="1200" loading="lazy" alt="QR code generator with a Scan Me frame, frame styles and color settings">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap side flip">
+      <div class="text">
+        <h2>One link, the right page for each visitor</h2>
+        <p class="soft">Route by country or device. Country rules are checked first, then the device, then your default page.</p>
+        <dl class="routes">
+          <div><dt>Germany</dt><dd>yoursite.com/de</dd></div>
+          <div><dt>iPhone</dt><dd>Your App Store page</dd></div>
+          <div><dt>Android</dt><dd>Your Google Play page</dd></div>
+          <div><dt>Everyone else</dt><dd>yoursite.com</dd></div>
+        </dl>
+      </div>
+      <img class="shot" src="images/country-routing-link-editor.webp" width="1800" height="1140" loading="lazy" alt="Short link editor with country routing rules for Germany, France and Japan">
+    </div>
+  </section>
+
+  <section class="phones">
+    <div class="wrap">
+      <div class="text">
+        <h2>Manage links from your phone</h2>
+        <p class="soft">Create a link, check its clicks or pull up its QR code in the browser. There is no app to install.</p>
+      </div>
+      <div class="pair">
+        <img src="images/mobile-link-analytics.webp" width="780" height="1688" loading="lazy" alt="Short link analytics on a mobile phone">
+        <img src="images/mobile-qr-code.webp" width="780" height="1688" loading="lazy" alt="QR code for a short link on a mobile phone">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Also included</h2>
+      <dl class="more">
+        <div><dt>Custom domains</dt><dd>Run the app on your domain and let members connect their own.</dd></div>
+        <div><dt>Password and expiry</dt><dd>Protect a link, pause it, or set the date it stops working.</dd></div>
+        <div><dt>Bulk import</dt><dd>Bring in up to 500 links at a time from a CSV file.</dd></div>
+        <div><dt>UTM builder and tags</dt><dd>Label campaigns, then search and filter your links.</dd></div>
+        <div><dt>Social cards</dt><dd>Set the title, description and image people see when a link is shared.</dd></div>
+        <div><dt>Slugs that keep working</dt><dd>Rename a link and its old address still redirects, up to a limit you set.</dd></div>
+        <div><dt>Team accounts</dt><dd>Add members, manage access and set limits from the admin console.</dd></div>
+        <div><dt>AI link assistant</dt><dd>Optional slug and social card suggestions through Workers AI.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="api">
+    <div class="wrap side">
+      <div class="text">
+        <h2>A REST API, and an MCP server for AI agents</h2>
+        <p class="soft">Create a key in the app and shorten a URL with one request. The same key connects an AI agent to 12 tools for creating, editing and analysing links.</p>
+      </div>
+      <div class="code">
+        <button type="button" id="copy">Copy</button>
+        <pre tabindex="0" aria-label="Example API request"><code id="snippet">curl -X POST https://go.yoursite.com/api/v1/links \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"destination": "https://example.com", "slug": "my-link"}'</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap faq">
+      <h2>Questions before you deploy</h2>
+      <div>
+        <details open><summary>Is Shortlink really free?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>The software is free under the MIT license. Hosting is designed to stay within Cloudflare’s free plan, which allows 100,000 Worker requests a day, and every redirect counts as one. A custom domain costs whatever your registrar charges.</p></details>
+        <details><summary>Do I need a server or a database?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>No. It runs on Cloudflare Workers with D1, KV and R2, which are created on the first deploy. Postgres is optional.</p></details>
+        <details><summary>Can I use my own domain for short links?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>Yes. The <a href="https://github.com/botnick/shortlink/blob/main/docs/CUSTOM-DOMAINS.md">custom domains guide</a> covers the app’s own domain and domains for members.</p></details>
+        <details><summary>Can I move my links from Bitly or TinyURL?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>You can import destinations and slugs from a CSV file, up to 500 at a time. The new links live on your domain. Old bit.ly and tinyurl.com addresses stay with those services.</p></details>
+        <details><summary>Can I use it commercially?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>Yes. Use it, change it and redistribute it, as long as you keep the copyright and license notice in your copy.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="end">
+  <div class="wrap">
+    <h2>Put short links on your own domain</h2>
+    <p>Deploy from the browser, or follow the guide to set it up from the command line.</p>
+    <div class="actions">
+      <a class="btn btn-white" href="https://deploy.workers.cloudflare.com/?url=https://github.com/botnick/shortlink">Deploy to Cloudflare</a>
+      <a class="btn btn-line" href="https://github.com/botnick/shortlink/blob/main/docs/DEPLOYMENT.md">Read the deployment guide</a>
+    </div>
+  </div>
+</div>
+<footer>
+  <div class="wrap">
+    <p>Shortlink by <a href="https://github.com/botnick">botnick</a>, MIT license</p>
+    <a href="https://github.com/botnick/shortlink#documentation">Documentation</a>
+    <a href="https://github.com/botnick/shortlink/issues">Report an issue</a>
+  </div>
+</footer>
+<script>
+document.getElementById("copy").addEventListener("click",async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(document.getElementById("snippet").textContent);b.textContent="Copied"}catch{b.textContent="Press Ctrl+C to copy";getSelection().selectAllChildren(document.getElementById("snippet"))}setTimeout(()=>b.textContent="Copy",2000)});
+</script>
+</body>
+</html>
