@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{%- assign name = page.seo_title | default: page.title | default: site.title %}
+<title>{{ name | escape }} | Shortlink</title>
+<meta name="description" content="{{ page.description | default: site.description | escape }}">
+<link rel="canonical" href="{{ page.url | absolute_url }}">
+<meta name="theme-color" content="#c42a1a">
+<link rel="icon" href="{{ '/favicon.svg' | relative_url }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ '/images/apple-touch-icon.png' | relative_url }}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Shortlink">
+<meta property="og:url" content="{{ page.url | absolute_url }}">
+<meta property="og:title" content="{{ name | escape }}">
+<meta property="og:description" content="{{ page.description | default: site.description | escape }}">
+<meta property="og:image" content="{{ '/images/og-shortlink.png' | absolute_url }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"TechArticle","headline":{{ name | jsonify }},"description":{{ page.description | default: site.description | jsonify }},"url":{{ page.url | absolute_url | jsonify }},"image":{{ '/images/og-shortlink.png' | absolute_url | jsonify }},"author":{"@type":"Person","name":"botnick","url":"https://github.com/botnick"}},
+{"@type":"BreadcrumbList","itemListElement":[
+{"@type":"ListItem","position":1,"name":"Shortlink","item":{{ '/' | absolute_url | jsonify }}},
+{"@type":"ListItem","position":2,"name":{{ name | jsonify }}}]}
+]}
+</script>
+<style>
+@font-face{font-family:Plex;src:url({{ '/fonts/plex-400.woff2' | relative_url }}) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Plex;src:url({{ '/fonts/plex-600.woff2' | relative_url }}) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Plex;src:url({{ '/fonts/plex-700.woff2' | relative_url }}) format("woff2");font-weight:700;font-display:swap}
+:root{--red:#c42a1a;--ink:#1d2333;--soft:#525b70;--line:#dde1ea;--bg:#fbfcfd;--tint:#f0f3f7;color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1.0625rem/1.7 Plex,ui-sans-serif,system-ui,sans-serif}
+::selection{background:var(--red);color:#fff}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px;border-radius:4px}
+.wrap{width:min(100% - 2.5rem,72rem);margin-inline:auto}
+.top{background:var(--red);color:#fff}
+.top :focus-visible{outline-color:#fff}
+.top .wrap{display:flex;align-items:center;gap:1.5rem;min-height:4.25rem}
+.top a{color:inherit;text-decoration:none;padding:.7rem 0}
+.top a:hover{text-decoration:underline;text-underline-offset:.2em}
+.brand{display:flex;align-items:center;gap:.65rem;font-weight:700;font-size:1.2rem;margin-right:auto}
+.brand img{background:#fff;border-radius:9px;padding:3px}
+.guides{padding:1.5rem 0;border-bottom:1px solid var(--line)}
+.guides ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 1.5rem}
+.guides a{display:block;padding:.6rem 0;color:var(--soft);text-decoration:none}
+.guides a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:.2em}
+.guides [aria-current]{color:var(--ink);font-weight:600}
+main{padding:2.5rem 0 5rem;min-width:0;overflow-wrap:anywhere}
+main>*{max-width:72ch}
+main>table,main>.highlighter-rouge,main>pre{max-width:100%}
+h1,h2,h3{line-height:1.15;letter-spacing:-.02em;text-wrap:balance;scroll-margin-top:1.5rem}
+h1{font-size:clamp(2.1rem,5vw,3.25rem);margin:0 0 1.5rem}
+h2{font-size:clamp(1.5rem,3vw,2rem);margin:3.5rem 0 .9rem}
+h3{font-size:1.25rem;margin:2.25rem 0 .6rem}
+a{color:var(--red);text-underline-offset:.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+img{max-width:100%;height:auto}
+code{font:.88em/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--tint);border-radius:.3rem;padding:.12em .35em}
+pre{background:var(--ink);color:#e9ecf4;border-radius:.6rem;padding:1.1rem 1.25rem;overflow-x:auto;scrollbar-color:#6b748c transparent;overflow-wrap:normal}
+pre code{background:none;padding:0;color:inherit}
+table{display:block;overflow-x:auto;border-collapse:collapse;margin:1.5rem 0;overflow-wrap:normal}
+th,td{text-align:left;vertical-align:top;padding:.65rem 1rem .65rem 0;border-bottom:1px solid var(--line);min-width:8rem}
+blockquote{margin:1.5rem 0;padding:1rem 1.25rem;background:var(--tint);border-radius:.6rem}
+blockquote>:first-child{margin-top:0}blockquote>:last-child{margin-bottom:0}
+hr{border:0;border-top:1px solid var(--line);margin:3rem 0}
+footer{border-top:1px solid var(--line);padding:2rem 0;color:var(--soft);font-size:.95rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:.5rem 1.75rem}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/favicon.svg' | relative_url }}" width="36" height="36" alt="">Shortlink</a>
+  <a href="https://github.com/botnick/shortlink">GitHub</a>
+</div></header>
+<nav class="guides" aria-label="Guides"><div class="wrap"><ul>
+{%- assign list = "DEPLOYMENT:Deploy,CUSTOM-DOMAINS:Custom domains,CONFIGURATION:Settings,CLOUDFLARE-API-TOKEN:API tokens,ARCHITECTURE:How it works,human-check-v3:Human check,TROUBLESHOOTING:Troubleshooting" | split: "," %}
+{%- for item in list %}{% assign p = item | split: ":" %}{% assign u = "/" | append: p[0] | append: ".html" %}
+  <li><a href="{{ u | relative_url }}"{% if page.url == u %} aria-current="page"{% endif %}>{{ p[1] }}</a></li>
+{%- endfor %}
+</ul></div></nav>
+<main class="wrap">
+{{ content }}
+</main>
+<footer><div class="wrap">
+  <span>Shortlink, MIT license</span>
+  <a href="https://github.com/botnick/shortlink/edit/main/docs/{{ page.path }}">Edit this page</a>
+  <a href="https://github.com/botnick/shortlink/issues">Report an issue</a>
+</div></footer>
+</body>
+</html>

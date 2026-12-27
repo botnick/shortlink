@@ -149,8 +149,8 @@ footer p{margin-right:auto}
       </div>
     </div>
     <div class="swap">
-      <p class="long"><span>https://www.yoursite.com/collections/winter/sale?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=winter-sale</span></p>
-      <p class="short">go.yoursite.com/winter-sale</p>
+      <p class="long"><span>https://github.com/botnick/shortlink?utm_source=instagram&amp;utm_medium=bio&amp;utm_campaign=launch</span></p>
+      <p class="short">go.yoursite.com/shortlink</p>
     </div>
     <img class="shot" src="images/url-shortener-dashboard.webp" width="1800" height="1140" fetchpriority="high" alt="Shortlink dashboard listing branded short links with tags and click counts">
     <p class="note soft">Every screenshot is the real app with sample data. Northpeak is a made-up brand.</p>
@@ -239,7 +239,7 @@ footer p{margin-right:auto}
         <pre tabindex="0" aria-label="Example API request"><code id="snippet">curl -X POST https://go.yoursite.com/api/v1/links \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"destination": "https://example.com", "slug": "my-link"}'</code></pre>
+  -d '{"destination": "https://github.com/botnick/shortlink", "slug": "shortlink"}'</code></pre>
       </div>
     </div>
   </section>
@@ -250,7 +250,7 @@ footer p{margin-right:auto}
       <div>
         <details open><summary>Is Shortlink really free?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>The software is free under the MIT license. Hosting is designed to stay within Cloudflare’s free plan, which allows 100,000 Worker requests a day, and every redirect counts as one. A custom domain costs whatever your registrar charges.</p></details>
         <details><summary>Do I need a server or a database?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>No. It runs on Cloudflare Workers with D1, KV and R2, which are created on the first deploy. Postgres is optional.</p></details>
-        <details><summary>Can I use my own domain for short links?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>Yes. The <a href="https://github.com/botnick/shortlink/blob/main/docs/CUSTOM-DOMAINS.md">custom domains guide</a> covers the app’s own domain and domains for members.</p></details>
+        <details><summary>Can I use my own domain for short links?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>Yes. The <a href="CUSTOM-DOMAINS.html">custom domains guide</a> covers the app’s own domain and domains for members.</p></details>
         <details><summary>Can I move my links from Bitly or TinyURL?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>You can import destinations and slugs from a CSV file, up to 500 at a time. The new links live on your domain. Old bit.ly and tinyurl.com addresses stay with those services.</p></details>
         <details><summary>Can I use it commercially?<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></summary><p>Yes. Use it, change it and redistribute it, as long as you keep the copyright and license notice in your copy.</p></details>
       </div>
@@ -264,14 +264,17 @@ footer p{margin-right:auto}
     <p>Deploy from the browser, or follow the guide to set it up from the command line.</p>
     <div class="actions">
       <a class="btn btn-white" href="https://deploy.workers.cloudflare.com/?url=https://github.com/botnick/shortlink">Deploy to Cloudflare</a>
-      <a class="btn btn-line" href="https://github.com/botnick/shortlink/blob/main/docs/DEPLOYMENT.md">Read the deployment guide</a>
+      <a class="btn btn-line" href="DEPLOYMENT.html">Read the deployment guide</a>
     </div>
   </div>
 </div>
 <footer>
   <div class="wrap">
     <p>Shortlink by <a href="https://github.com/botnick">botnick</a>, MIT license</p>
-    <a href="https://github.com/botnick/shortlink#documentation">Documentation</a>
+    <a href="DEPLOYMENT.html">Deploy</a>
+    <a href="CONFIGURATION.html">Settings</a>
+    <a href="ARCHITECTURE.html">How it works</a>
+    <a href="TROUBLESHOOTING.html">Troubleshooting</a>
     <a href="https://github.com/botnick/shortlink/issues">Report an issue</a>
   </div>
 </footer>
