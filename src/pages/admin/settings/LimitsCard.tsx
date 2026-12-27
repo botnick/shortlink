@@ -49,6 +49,9 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
   const [emailBlockDays, setEmailBlockDays] = useState(initial.emailBlockDays ?? 180);
   const [clicksRetentionDays, setClicksRetentionDays] = useState(initial.clicksRetentionDays ?? 0);
   const [exportMaxRows, setExportMaxRows] = useState(initial.exportMaxRows ?? 10000);
+  const [linkHealthEnabled, setLinkHealthEnabled] = useState(initial.linkHealthEnabled ?? false);
+  const [webhooksEnabled, setWebhooksEnabled] = useState(initial.webhooksEnabled ?? true);
+  const [maxWebhooks, setMaxWebhooks] = useState(initial.maxWebhooksPerUser ?? 5);
   const [saving, setSaving] = useState(false);
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -72,6 +75,9 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
         emailBlockDays: Math.max(0, Math.floor(emailBlockDays) || 0),
         clicksRetentionDays: Math.max(0, Math.floor(clicksRetentionDays) || 0),
         exportMaxRows: Math.max(0, Math.floor(exportMaxRows) || 0),
+        linkHealthEnabled,
+        webhooksEnabled,
+        maxWebhooksPerUser: Math.min(20, Math.max(1, Math.floor(maxWebhooks) || 5)),
       });
       toast.success("Limits saved");
     } catch (err) {
@@ -309,6 +315,34 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
               />
             </div>
           </>
+        )}
+      </div>
+
+      <div className="space-y-3 rounded-lg border p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium">Dead-link check</p>
+            <p className="text-xs text-muted-foreground">
+              Visits link destinations about once a day (15 links an hour) and marks the
+              ones that stopped working. Pages that only refuse robots are left alone.
+            </p>
+          </div>
+          <Switch checked={linkHealthEnabled} onCheckedChange={setLinkHealthEnabled} aria-label="Enable the dead-link check" />
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t pt-3">
+          <div>
+            <p className="text-sm font-medium">Webhooks</p>
+            <p className="text-xs text-muted-foreground">
+              Lets members send link events to Discord or their own server.
+            </p>
+          </div>
+          <Switch checked={webhooksEnabled} onCheckedChange={setWebhooksEnabled} aria-label="Enable webhooks" />
+        </div>
+        {webhooksEnabled && (
+          <div className="space-y-1.5">
+            <Label htmlFor="maxWebhooks">Max webhooks per member</Label>
+            <Input id="maxWebhooks" type="number" min={1} max={20} value={maxWebhooks} onChange={(e) => setMaxWebhooks(Number(e.target.value))} />
+          </div>
         )}
       </div>
 

@@ -22,6 +22,7 @@ export function cachePayload(row: LinkRow): CachedLink {
     startsAt: row.startsAt ? row.startsAt.getTime() : null,
     maxClicks: row.maxClicks ?? null,
     fallbackUrl: row.fallbackUrl ?? null,
+    userId: row.userId,
     isActive: row.isActive,
     hasPassword: Boolean(row.passwordHash),
     expiresAt: row.expiresAt ? row.expiresAt.getTime() : null,

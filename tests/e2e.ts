@@ -6,6 +6,8 @@
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import app from "../worker/index";
+import { signWebhook } from "../worker/lib/webhooks";
+import { totpAt } from "../worker/lib/totp";
 import * as schema from "../worker/db/schema";
 
 const DB_URL = process.env.DBURL!;
@@ -411,10 +413,125 @@ async function main() {
     const delU2 = await req("DELETE", `/api/admin/users/${user2UserId}`, { jar: admin });
     check("delete user2 -> 200", delU2.status === 200, delU2.json);
 
+    await newFeatures(admin);
+
     const logout = await req("POST", "/api/auth/logout", { jar: admin });
     check("logout -> 200", logout.status === 200, logout.status);
     const afterLogout = await req("GET", "/api/auth/me", { jar: admin });
     check("after logout me -> null", afterLogout.json?.user === null, afterLogout.json);
+  }
+}
+
+/** Webhooks, dead-link check and two-step sign-in. Outgoing requests to the
+ *  *.test hosts are answered here; the database connection is untouched. */
+async function newFeatures(admin: Jar) {
+  const sent: { url: string; headers: Headers; body: string }[] = [];
+  const answers: Record<string, number> = { "hook.test": 200, "gone.test": 404, "shy.test": 403, "fine.test": 200, "discord.com": 204 };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const r = new Request(input, init);
+    sent.push({ url: r.url, headers: r.headers, body: r.method === "POST" ? await r.text() : "" });
+    return new Response(null, { status: answers[new URL(r.url).hostname] ?? 500 });
+  }) as typeof fetch;
+  const run = async (hour = 5) => {
+    const tasks: Promise<unknown>[] = [];
+    await app.scheduled(
+      { scheduledTime: Date.UTC(2026, 0, 1, hour), cron: "" } as never,
+      env as never,
+      { waitUntil: (p: Promise<unknown>) => tasks.push(p) } as never,
+    );
+    await Promise.all(tasks);
+  };
+  const events = (type: string) => sent.filter((x) => x.body.includes(`"type":"${type}"`));
+  const sql = postgres(DB_URL, { max: 1, prepare: false });
+  try {
+    await req("PATCH", "/api/admin/settings", { jar: admin, body: { authRateLimit: 0 } });
+    console.log("\n[new] Webhooks");
+    check("private address refused", (await req("POST", "/api/webhooks", { jar: admin, body: { url: "https://127.0.0.1/x", events: ["link.created"] } })).status === 400);
+    check("plain http refused", (await req("POST", "/api/webhooks", { jar: admin, body: { url: "http://hook.test/x", events: ["link.created"] } })).status === 400);
+    const all = ["link.created", "link.updated", "link.deleted", "link.clicked", "link.dead", "link.recovered"];
+    const hook = await req("POST", "/api/webhooks", { jar: admin, body: { url: "https://hook.test/in", events: all } });
+    check("created, secret shown", hook.status === 201 && hook.json.secret.startsWith("whsec_"), hook.json);
+    const list = await req("GET", "/api/webhooks", { jar: admin });
+    check("secret never listed", !JSON.stringify(list.json).includes("whsec_") && !JSON.stringify(list.json).includes("enc1:"));
+    const made = await req("POST", "/api/links", { jar: admin, body: { destination: "https://gone.test/page", slug: "gone-page" } });
+    const got = events("link.created")[0];
+    check("link.created delivered", got?.url === "https://hook.test/in");
+    if (got) {
+      const id = got.headers.get("webhook-id")!, ts = got.headers.get("webhook-timestamp")!;
+      const want = await signWebhook(hook.json.secret, id, Number(ts), got.body);
+      check("signature verifies with the shown secret", got.headers.get("webhook-signature") === want);
+    }
+    await req("GET", "/gone-page?qr=1", { headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1" } });
+    check("scan reported as a click with source qr", events("link.clicked")[0]?.body.includes('"source":"qr"'));
+    await req("GET", "/gone-page", { headers: { "user-agent": "curl/8.0 some automated client" } });
+    check("bot visit not reported", events("link.clicked").length === 1);
+    await req("POST", "/api/webhooks", { jar: admin, body: { url: "https://discord.com/api/webhooks/1/abc", events: ["link.updated"] } });
+    await req("PATCH", `/api/links/${made.json.link.id}`, { jar: admin, body: { tags: ["@everyone"] } });
+    const dc = sent.find((x) => x.url.includes("discord.com"));
+    check("Discord gets a message that can't ping", !!dc && JSON.parse(dc.body).content.includes("Link updated") && JSON.parse(dc.body).allowed_mentions.parse.length === 0, dc?.body);
+
+    answers["hook.test"] = 500;
+    await req("PATCH", `/api/links/${made.json.link.id}`, { jar: admin, body: { tags: [] } });
+    const [{ n: queued }] = await sql`select count(*)::int n from webhook_deliveries`;
+    check("failed delivery queued", queued === 1, queued);
+    await sql`update webhook_deliveries set next_at = now()`;
+    answers["hook.test"] = 200;
+    await run();
+    const [{ n: left }] = await sql`select count(*)::int n from webhook_deliveries`;
+    check("retried by cron, then cleared", left === 0, left);
+
+    console.log("\n[new] Dead-link check");
+    await req("POST", "/api/links", { jar: admin, body: { destination: "https://shy.test/", slug: "shy-page" } });
+    await req("POST", "/api/links", { jar: admin, body: { destination: "https://fine.test/", slug: "fine-page" } });
+    sent.length = 0;
+    await run();
+    check("off by default", !sent.some((x) => x.url.includes("gone.test")));
+    await req("PATCH", "/api/admin/settings", { jar: admin, body: { linkHealthEnabled: true } });
+    const health = async (id: string) => (await req("GET", `/api/links/${id}`, { jar: admin })).json.link.health;
+    await run();
+    check("one failure isn't enough", (await health(made.json.link.id))?.dead === false);
+    await sql`update links set health_checked_at = now() - interval '40 minutes' where health_fails > 0`;
+    await run();
+    const h = await health(made.json.link.id);
+    check("second failure marks it dead", h?.dead === true && h.status === 404, h);
+    check("link.dead sent once", events("link.dead").filter((x) => x.body.includes("gone-page")).length === 1);
+    const [shy] = await sql`select is_dead from links where slug = 'shy-page'`;
+    check("a site that blocks robots isn't called dead", shy.is_dead === false);
+    answers["gone.test"] = 200;
+    await sql`update links set health_checked_at = now() - interval '25 hours' where slug = 'gone-page'`;
+    await run();
+    check("recovery noticed", (await health(made.json.link.id))?.dead === false && events("link.recovered").length === 1);
+
+    console.log("\n[new] Two-step sign-in");
+    const S = "/api/account/security";
+    check("RFC 6238 test vector", (await totpAt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1)) === "287082");
+    check("wrong password refused", (await req("POST", `${S}/totp`, { jar: admin, body: { password: "nope" } })).status === 403);
+    const begin = await req("POST", `${S}/totp`, { jar: admin, body: { password: "adminpassword123" } });
+    const step = () => Math.floor(Date.now() / 30_000);
+    const used = step();
+    check("wrong code refused", (await req("POST", `${S}/totp/confirm`, { jar: admin, body: { code: "000000" } })).status === 400);
+    const on = await req("POST", `${S}/totp/confirm`, { jar: admin, body: { code: await totpAt(begin.json.secret, used) } });
+    check("turned on, 10 recovery codes", on.json?.recoveryCodes?.length === 10, on.json);
+    const fresh: Jar = { cookie: null };
+    const signIn = () => req("POST", "/api/auth/login", { jar: fresh, body: { email: "admin@example.test", password: "adminpassword123" } });
+    const l1 = await signIn();
+    check("password alone gives no session", !!l1.json?.twoFactor && !l1.json.user && fresh.cookie === null, l1.json);
+    const second = (t: object, code: string) => req("POST", "/api/auth/login/2fa", { jar: fresh, body: { ...t, code } });
+    check("a used code can't be replayed", (await second(l1.json.twoFactor, await totpAt(begin.json.secret, used))).status === 401);
+    check("ticket is bound to its user", (await second({ ...l1.json.twoFactor, userId: crypto.randomUUID() }, on.json.recoveryCodes[0])).status === 401);
+    const byCode = await second(l1.json.twoFactor, on.json.recoveryCodes[0].toUpperCase());
+    check("recovery code signs in", byCode.status === 200 && fresh.cookie !== null, byCode.json);
+    const l2 = await signIn();
+    check("the same recovery code fails next time", (await second(l2.json.twoFactor, on.json.recoveryCodes[0])).status === 401);
+    const ok = await second(l2.json.twoFactor, await totpAt(begin.json.secret, step() + 1));
+    check("app code signs in", ok.status === 200, ok.json);
+    check("ticket can't be used twice", (await second(l2.json.twoFactor, on.json.recoveryCodes[1])).status === 401);
+    const raw = JSON.stringify(await sql`select totp_secret, recovery_codes from users where totp_enabled`);
+    check("secret and codes aren't readable in the database", !raw.includes(begin.json.secret) && !raw.includes(on.json.recoveryCodes[2]));
+  } finally {
+    globalThis.fetch = realFetch;
+    await sql.end();
   }
 }
 

@@ -13,10 +13,10 @@
   "observability": {
     "enabled": true
   },
-  // Daily cleanup of custom domains left unverified past the admin-configured
-  // window (worker/index.ts `scheduled`).
+  // Hourly: dead-link checks and webhook retries. The 03:00 UTC run also does the
+  // daily cleanup (worker/index.ts `scheduled`).
   "triggers": {
-    "crons": ["0 3 * * *"]
+    "crons": ["0 * * * *"]
   },
   "placement": {
     "mode": "smart"

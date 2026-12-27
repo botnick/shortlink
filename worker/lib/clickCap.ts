@@ -10,18 +10,18 @@ import type { DB, DbSchema } from "../db";
 async function call(env: AppBindings, linkId: string, qs: string) {
   const ns = env.RATE_LIMITER;
   const res = await ns.get(ns.idFromName(`cap:${linkId}`)).fetch(`https://rl/cap?${qs}`);
-  return (await res.json()) as { allowed?: boolean; needSeed?: boolean };
+  return (await res.json()) as { allowed?: boolean; needSeed?: boolean; last?: boolean };
 }
 
 /** `take` uses up one click, `peek` only asks. `openDb` is used on the first call
- *  for a link (to start from its existing total) and if the counter is down. */
+ *  for a link (to start from its existing total) and if the counter is down. `last` marks the click that used up the limit. */
 export async function clickAllowed(
   env: AppBindings,
   openDb: () => { db: DB; schema: DbSchema; close: () => Promise<void> },
   linkId: string,
   max: number,
   op: "take" | "peek",
-): Promise<boolean> {
+): Promise<{ allowed: boolean; last: boolean }> {
   const total = async () => {
     const { db, schema, close } = openDb();
     try {
@@ -35,9 +35,9 @@ export async function clickAllowed(
   try {
     let r = await call(env, linkId, `op=${op}&max=${max}`);
     if (r.needSeed) r = await call(env, linkId, `op=${op}&max=${max}&seed=${await total()}`);
-    return r.allowed === true;
+    return { allowed: r.allowed === true, last: r.last === true };
   } catch {
-    return (await total()) < max;
+    return { allowed: (await total()) < max, last: false };
   }
 }
 

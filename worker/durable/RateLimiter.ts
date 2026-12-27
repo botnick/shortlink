@@ -59,7 +59,7 @@ export class RateLimiter {
     }
     if (!(n < max)) return Response.json({ allowed: false });
     if (op === "take") await this.storage.put("used", n + 1);
-    return Response.json({ allowed: true });
+    return Response.json({ allowed: true, last: op === "take" && n + 1 >= max });
   }
 
   /** GET /take?cap=<n>&refill=<perSec>&now=<ms> → { allowed: boolean }. */

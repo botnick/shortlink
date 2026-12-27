@@ -28,6 +28,41 @@ export interface LinkVariant {
   weight: number;
 }
 
+export const WEBHOOK_EVENTS = [
+  "link.created",
+  "link.updated",
+  "link.deleted",
+  "link.clicked",
+  "link.limit_reached",
+  "link.dead",
+  "link.recovered",
+] as const;
+/** `webhook.test` is only ever sent by the "Send test" button. */
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | "webhook.test";
+
+export interface WebhookDTO {
+  id: string;
+  url: string;
+  events: string[];
+  isActive: boolean;
+  failCount: number;
+  lastStatus: number | null;
+  createdAt: string;
+}
+
+export interface PasskeyDTO {
+  id: string;
+  name: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface SecurityDTO {
+  totpEnabled: boolean;
+  recoveryCodesLeft: number;
+  passkeys: PasskeyDTO[];
+}
+
 /** What a QR code should encode: the short link, marked so a scan can be told
  *  apart from a click. The marker never reaches the destination. */
 export function qrTarget(shortUrl: string): string {
@@ -56,6 +91,9 @@ export interface LinkDTO {
   maxClicks: number | null;
   /** Where visitors go after expiry or the click limit; null = the notice page. */
   fallbackUrl: string | null;
+  /** Last dead-link check, or null when it hasn't been checked. `status` is the
+   *  HTTP code, 0 when nothing answered. */
+  health: { dead: boolean; status: number; checkedAt: string } | null;
   isActive: boolean;
   expiresAt: string | null;
   clickCount: number;
@@ -369,6 +407,10 @@ export interface SettingsDTO {
   clicksRetentionDays: number;
   /** Max rows one analytics CSV export returns (0 = export off). */
   exportMaxRows: number;
+  /** Hourly check that link destinations still answer. */
+  linkHealthEnabled: boolean;
+  webhooksEnabled: boolean;
+  maxWebhooksPerUser: number;
   /** Editable copy for the worker-served branded pages. */
   brandCopy: BrandCopy;
   /** Show a "you're leaving to …" interstitial before redirecting. */

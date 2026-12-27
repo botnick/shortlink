@@ -64,6 +64,9 @@ export const SETTING_KEYS = {
   domainUnverifiedDays: "domain_unverified_days",
   clicksRetentionDays: "clicks_retention_days",
   exportMaxRows: "export_max_rows",
+  linkHealthEnabled: "link_health_enabled",
+  webhooksEnabled: "webhooks_enabled",
+  maxWebhooksPerUser: "max_webhooks_per_user",
   ogTemplate: "og_template",
   ogFont: "og_font",
   ogLabel: "og_label",
@@ -330,6 +333,17 @@ export function clicksRetentionDaysFrom(map: Record<string, unknown>): number {
 /** Max rows a single analytics CSV export may return (0 = export disabled). The
  *  default fits the Workers FREE 10ms-CPU budget; raising it well past ~10k is
  *  only safe on Workers Paid (more CPU to format the rows). */
+/** Hourly dead-link check. Off by default: it makes outgoing requests. */
+export function linkHealthEnabledFrom(map: Record<string, unknown>): boolean {
+  return map[SETTING_KEYS.linkHealthEnabled] === true;
+}
+export function webhooksEnabledFrom(map: Record<string, unknown>): boolean {
+  return map[SETTING_KEYS.webhooksEnabled] !== false;
+}
+export function maxWebhooksPerUserFrom(map: Record<string, unknown>): number {
+  return asCount(map[SETTING_KEYS.maxWebhooksPerUser], 5);
+}
+
 export function exportMaxRowsFrom(map: Record<string, unknown>): number {
   return asCount(map[SETTING_KEYS.exportMaxRows], 10_000);
 }

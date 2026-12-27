@@ -36,7 +36,11 @@ import { getCachedPublicConfig, shortOrigin } from "./lib/appconfig";
 import { interstitialPage, linkErrorPage, passwordPage } from "./lib/brandPages";
 import { getCachedLink, pickTarget, putCachedLink, splitBucket, type CachedLink } from "./lib/cache";
 import { clickAllowed } from "./lib/clickCap";
-import { qrTarget } from "@shared/types";
+import { qrTarget, type WebhookEvent } from "@shared/types";
+import { emit, retryWebhooks } from "./lib/webhooks";
+import { checkLinkHealth } from "./lib/linkHealth";
+import webhookRoutes from "./routes/webhooks";
+import securityRoutes from "./routes/security";
 import type { LinkErrorKind } from "@shared/brandPages";
 import { cachePayload } from "./lib/linkCache";
 import { buildShortUrl, findLinkRow, resolveScope } from "./lib/domainScope";
@@ -104,7 +108,9 @@ api.route("/assets", assetRoutes);
 api.route("/domains", domainRoutes);
 api.route("/projects", projectRoutes);
 api.route("/keys", keyRoutes);
+api.route("/account/security", securityRoutes);
 api.route("/account", accountRoutes);
+api.route("/webhooks", webhookRoutes);
 // Versioned aliases for the public API — same handlers, stable paths.
 api.route("/v1/links", linkRoutes);
 api.route("/v1/domains", domainRoutes);
@@ -388,8 +394,9 @@ async function closedReason(
   if (link.maxClicks) {
     // Bots are left out of every total, so they can't use up the limit either.
     const by = isBotUA(c.req.header("user-agent") ?? null) ? "peek" : op;
-    const ok = await clickAllowed(c.env, () => getDbHandle(c.env), link.id, link.maxClicks, by);
-    if (!ok) return "expired";
+    const r = await clickAllowed(c.env, () => getDbHandle(c.env), link.id, link.maxClicks, by);
+    if (!r.allowed) return "expired";
+    if (r.last) tellOwner(c, link, "link.limit_reached", { maxClicks: link.maxClicks });
   }
   return null;
 }
@@ -411,6 +418,21 @@ function endOfLink(c: AppContext, link: CachedLink, kind: LinkErrorKind) {
   return linkErrorPage(c, kind);
 }
 
+/** Fire a webhook about a visit, after the visitor has been answered. */
+function tellOwner(c: AppContext, link: CachedLink, type: WebhookEvent, data: Record<string, unknown>) {
+  if (!link.userId) return;
+  const url = new URL(c.req.url);
+  const slug = url.pathname.split("/").pop();
+  c.executionCtx.waitUntil(
+    emit(c.env, link.userId, type, {
+      linkId: link.id,
+      shortUrl: `https://${url.host}/${slug}`,
+      destination: link.destination,
+      ...data,
+    }),
+  );
+}
+
 /** Country rule > device link > A/B split > destination. */
 async function targetFor(c: AppContext, link: CachedLink) {
   const { os, deviceType } = parseUserAgent(c.req.header("user-agent") ?? null);
@@ -430,6 +452,16 @@ async function forward(c: AppContext, link: CachedLink): Promise<Response> {
   }
   const { url, variant } = await targetFor(c, link);
   c.executionCtx.waitUntil(logClick(c, link.id, variant));
+  const ua = c.req.header("user-agent") ?? null;
+  if (!isBotUA(ua)) {
+    tellOwner(c, link, "link.clicked", {
+      country: getCountry(c),
+      device: parseUserAgent(ua).deviceType,
+      referrer: referrerDomain(getReferrer(c)) || null,
+      source: c.req.query("qr") === "1" ? "qr" : "link",
+      variant,
+    });
+  }
   return redirectTo(url);
 }
 
@@ -706,10 +738,14 @@ export { ClickAggregator } from "./durable/ClickAggregator";
 export default {
   fetch: app.fetch,
   async scheduled(
-    _event: ScheduledController,
+    event: ScheduledController,
     env: AppBindings,
     ctx: ExecutionContext,
   ): Promise<void> {
+    ctx.waitUntil(checkLinkHealth(env));
+    ctx.waitUntil(retryWebhooks(env));
+    // The trigger is hourly for the two jobs above; housekeeping stays once a day.
+    if (new Date(event.scheduledTime).getUTCHours() !== 3) return;
     ctx.waitUntil(cleanupUnverifiedDomains(env));
     ctx.waitUntil(purgeDeletedAccounts(env));
     ctx.waitUntil(purgeExpiredHumanRecords(env));

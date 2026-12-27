@@ -33,6 +33,14 @@ export const users = sqliteTable(
       .notNull()
       .default("user"),
     isPrimary: integer({ mode: "boolean" }).notNull().default(false),
+    // Two-step sign-in: the shared secret, encrypted with a key that isn't in the
+    // database, and whether it has been confirmed with a first code.
+    totpSecret: text(),
+    totpEnabled: integer({ mode: "boolean" }).notNull().default(false),
+    // Last time step accepted, so a code can't be used twice.
+    totpLastStep: integer().notNull().default(0),
+    // HMACs of the unused recovery codes.
+    recoveryCodes: text({ mode: "json" }).$type<string[]>(),
     // Soft delete: purged by cron once the hold window passes.
     deletedAt: integer({ mode: "timestamp" }),
     createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
@@ -98,6 +106,11 @@ export const links = sqliteTable(
     maxClicks: integer(),
     // Where visitors go once the link has expired or used up its clicks.
     fallbackUrl: text(),
+    // Dead-link check (worker/lib/linkHealth.ts). healthStatus 0 = no answer.
+    healthCheckedAt: integer({ mode: "timestamp" }),
+    healthStatus: integer(),
+    healthFails: integer().notNull().default(0),
+    isDead: integer({ mode: "boolean" }).notNull().default(false),
     // Optional password gate (PBKDF2 hash). When set, the redirect serves a
     // password prompt instead of forwarding until the visitor unlocks it.
     passwordHash: text(),
@@ -273,6 +286,58 @@ export const apiKeys = sqliteTable(
     uniqueIndex("api_keys_hash_idx").on(t.keyHash),
     index("api_keys_user_idx").on(t.userId, t.createdAt),
   ],
+);
+
+// Outgoing webhooks. The signing secret is encrypted at rest.
+export const webhooks = sqliteTable(
+  "webhooks",
+  {
+    id: text().primaryKey().$defaultFn(uuid),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    url: text().notNull(),
+    secret: text().notNull(),
+    events: text({ mode: "json" }).$type<string[]>().notNull(),
+    isActive: integer({ mode: "boolean" }).notNull().default(true),
+    failCount: integer().notNull().default(0),
+    lastStatus: integer(),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [index("webhooks_user_idx").on(t.userId, t.createdAt)],
+);
+
+// Failed deliveries waiting for another try. Successful ones are never stored.
+export const webhookDeliveries = sqliteTable(
+  "webhook_deliveries",
+  {
+    id: text().primaryKey(),
+    webhookId: text()
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    payload: text().notNull(),
+    attempts: integer().notNull().default(1),
+    nextAt: integer({ mode: "timestamp" }).notNull(),
+  },
+  (t) => [index("webhook_deliveries_next_idx").on(t.nextAt)],
+);
+
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    // The credential id the authenticator chose (base64url).
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    publicKey: text().notNull(),
+    alg: integer().notNull(),
+    counter: integer().notNull().default(0),
+    lastUsedAt: integer({ mode: "timestamp" }),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [index("passkeys_user_idx").on(t.userId, t.createdAt)],
 );
 
 // Human check v3 — see schema.ts for the full commentary. Mirror, same names.

@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 import { formatDate, timeAgo } from "@/lib/format";
 import type { ApiKeyCreatedDTO, ApiKeyDTO, ApiKeyListDTO } from "@shared/types";
+import { WebhooksCard } from "@/components/WebhooksCard";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -273,7 +274,7 @@ export function ApiKeys() {
             code={`curl -X POST ${origin}/api/v1/links \\
   -H "Authorization: Bearer ${keyPlaceholder}" \\
   -H "Content-Type: application/json" \\
-  -d '{"destination": "https://example.com", "slug": "my-link"}'`}
+  -d '{"destination": "https://github.com/botnick/shortlink", "slug": "shortlink"}'`}
           />
           <CodeRow
             label="List your links"
@@ -287,6 +288,8 @@ export function ApiKeys() {
           />
         </CardContent>
       </Card>
+
+      <WebhooksCard />
 
       <Card>
         <CardHeader className="pb-2">

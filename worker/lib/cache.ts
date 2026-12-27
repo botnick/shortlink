@@ -19,6 +19,8 @@ export interface CachedLink {
   startsAt?: number | null;
   maxClicks?: number | null;
   fallbackUrl?: string | null;
+  /** Owner, for webhooks; absent on links cached before it shipped. */
+  userId?: string;
   isActive: boolean;
   /** true when the link is password-gated (the hash itself stays in the DB) */
   hasPassword: boolean;

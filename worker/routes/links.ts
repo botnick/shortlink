@@ -87,6 +87,7 @@ import { requireAuth } from "../middleware/auth";
 import { computeStats, parseRange, rangeStart } from "./stats";
 import type { LinkDTO, LinkListDTO, LinkVariant } from "@shared/types";
 import { resetClickCap } from "../lib/clickCap";
+import { emit } from "../lib/webhooks";
 
 const route = new Hono<AppEnv>();
 route.use("*", requireAuth);
@@ -112,6 +113,9 @@ function toLinkDTO(
     startsAt: row.startsAt ? row.startsAt.toISOString() : null,
     maxClicks: row.maxClicks,
     fallbackUrl: row.fallbackUrl,
+    health: row.healthCheckedAt
+      ? { dead: row.isDead, status: row.healthStatus ?? 0, checkedAt: row.healthCheckedAt.toISOString() }
+      : null,
     isActive: row.isActive,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     clickCount: row.clickCount,
@@ -131,6 +135,15 @@ function toLinkDTO(
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+/** What a webhook says about a link. */
+const eventData = (l: LinkDTO) => ({
+  linkId: l.id,
+  shortUrl: l.shortUrl,
+  destination: l.destination,
+  isActive: l.isActive,
+  tags: l.tags,
+});
 
 /** id→hostname for the user's domains (a small set, ≤ the per-user cap). */
 async function userDomainHosts(
@@ -432,6 +445,7 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
       await db.update(links).set({ ogImage: og }).where(eq(links.id, row.id));
     }
     await putCachedLink(c.env.LINKS_KV, row.domainId, row.slug, cachePayload(row));
+    c.executionCtx.waitUntil(emit(c.env, user.id, "link.created", eventData(toLinkDTO(await shortOrigin(c.env), row, domainHost))));
     return row;
   };
 
@@ -929,7 +943,11 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
   if (input.startsAt !== undefined) patch.startsAt = input.startsAt ? new Date(input.startsAt) : null;
   if (input.maxClicks !== undefined) patch.maxClicks = input.maxClicks;
   if (input.fallbackUrl !== undefined) patch.fallbackUrl = input.fallbackUrl;
-  if (input.destination !== undefined) patch.destination = input.destination;
+  if (input.destination !== undefined && input.destination !== existing.destination) {
+    patch.destination = input.destination;
+    // What we knew was about the old page.
+    Object.assign(patch, { healthCheckedAt: null, healthStatus: null, healthFails: 0, isDead: false });
+  }
   if (input.iosUrl !== undefined) patch.iosUrl = input.iosUrl;
   if (input.androidUrl !== undefined) patch.androidUrl = input.androidUrl;
   if (input.desktopUrl !== undefined) patch.desktopUrl = input.desktopUrl;
@@ -1015,7 +1033,9 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
     hostFor(db, schema, row.domainId),
     shortOrigin(c.env),
   ]);
-  return c.json({ link: toLinkDTO(base, row, host) });
+  const dto = toLinkDTO(base, row, host);
+  c.executionCtx.waitUntil(emit(c.env, user.id, "link.updated", eventData(dto)));
+  return c.json({ link: dto });
 });
 
 // DELETE
@@ -1026,6 +1046,13 @@ route.delete("/:id", async (c) => {
   // Clear every entry point (live + aliases) before the cascade removes them.
   await purgeLinkCache(c.env, c.var.db, c.var.schema, existing);
   await c.var.db.delete(links).where(eq(links.id, existing.id));
+  const [host, base] = await Promise.all([
+    hostFor(c.var.db, c.var.schema, existing.domainId),
+    shortOrigin(c.env),
+  ]);
+  c.executionCtx.waitUntil(
+    emit(c.env, existing.userId, "link.deleted", eventData(toLinkDTO(base, existing, host))),
+  );
   if (existing.maxClicks !== null) await resetClickCap(c.env, existing.id);
   if (existing.ogImage === "r2") {
     await c.env.LOGO_BUCKET.delete(`og/${existing.id}`).catch(() => {});

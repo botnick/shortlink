@@ -67,6 +67,9 @@ import {
   domainUnverifiedDaysFrom,
   clicksRetentionDaysFrom,
   exportMaxRowsFrom,
+  linkHealthEnabledFrom,
+  maxWebhooksPerUserFrom,
+  webhooksEnabledFrom,
   extraReservedFrom,
   getAllSettings,
   indexableFrom,
@@ -166,6 +169,9 @@ function toSettingsDTO(map: Record<string, unknown>): SettingsDTO {
     domainUnverifiedDays: domainUnverifiedDaysFrom(map),
     clicksRetentionDays: clicksRetentionDaysFrom(map),
     exportMaxRows: exportMaxRowsFrom(map),
+    linkHealthEnabled: linkHealthEnabledFrom(map),
+    webhooksEnabled: webhooksEnabledFrom(map),
+    maxWebhooksPerUser: maxWebhooksPerUserFrom(map),
     ogTemplate: ogTemplateFrom(map),
     ogFont: ogFontFrom(map),
     ogLabel: ogLabelRawFrom(map),
@@ -420,6 +426,9 @@ admin.patch("/settings", zValidator("json", settingsSchema), async (c) => {
   }
   if (input.clicksRetentionDays !== undefined) {
     await setSetting(db, schema, SETTING_KEYS.clicksRetentionDays, input.clicksRetentionDays);
+  }
+  for (const k of ["linkHealthEnabled", "webhooksEnabled", "maxWebhooksPerUser"] as const) {
+    if (input[k] !== undefined) await setSetting(db, schema, SETTING_KEYS[k], input[k]);
   }
   if (input.exportMaxRows !== undefined) {
     await setSetting(db, schema, SETTING_KEYS.exportMaxRows, input.exportMaxRows);
@@ -766,7 +775,9 @@ admin.post(
     const passwordHash = await hashPassword(c.req.valid("json").password, c.env.SESSION_SECRET, pbkdf2Iterations(c.env));
     const rows = await c.var.db
       .update(users)
-      .set({ passwordHash })
+      // The way back in for someone who lost their phone and recovery codes, so it
+      // has to clear the second step too.
+      .set({ passwordHash, totpSecret: null, totpEnabled: false, recoveryCodes: null })
       .where(eq(users.id, id))
       .returning({ id: users.id });
     if (!rows[0]) return c.json({ error: "Not found" }, 404);
