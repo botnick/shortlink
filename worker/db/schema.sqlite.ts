@@ -6,7 +6,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { GeoRule } from "@shared/types";
+import type { GeoRule, LinkVariant } from "@shared/types";
 
 // Coalesce a NULL domain (the default short host) to '' so it participates in
 // the per-domain unique slug index — SQLite treats NULLs as distinct otherwise.
@@ -89,6 +89,15 @@ export const links = sqliteTable(
     // Optional per-country redirect overrides ([{ country, url }]). When a
     // visitor's country matches, it wins over the per-OS targets and destination.
     geoRules: text({ mode: "json" }).$type<GeoRule[]>(),
+    // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
+    // remaining share; ids are stable so stats survive a reorder.
+    variants: text({ mode: "json" }).$type<LinkVariant[]>(),
+    // Opens at this time; before it, visitors get the "not open yet" page.
+    startsAt: integer({ mode: "timestamp" }),
+    // Total human clicks allowed, or null for unlimited (exact, via a DO).
+    maxClicks: integer(),
+    // Where visitors go once the link has expired or used up its clicks.
+    fallbackUrl: text(),
     // Optional password gate (PBKDF2 hash). When set, the redirect serves a
     // password prompt instead of forwarding until the visitor unlocks it.
     passwordHash: text(),
@@ -172,6 +181,10 @@ export const clicks = sqliteTable(
     ipHash: text(),
     // Bot/automation traffic — kept for auditing, excluded from analytics.
     isBot: integer({ mode: "boolean" }),
+    // "qr" when the visit came from a scanned code, null for a plain click.
+    source: text(),
+    // A/B variant id that served this click; null when the link has no split.
+    variant: text(),
   },
   (t) => [
     index("clicks_link_created_idx").on(t.linkId, t.createdAt),
@@ -197,6 +210,8 @@ export const clickRollups = sqliteTable(
     os: text().notNull().default(""),
     deviceType: text().notNull().default(""),
     isBot: integer({ mode: "boolean" }).notNull().default(false),
+    source: text().notNull().default(""),
+    variant: text().notNull().default(""),
     count: integer().notNull().default(0),
   },
   (t) => [
@@ -209,6 +224,8 @@ export const clickRollups = sqliteTable(
       t.os,
       t.deviceType,
       t.isBot,
+      t.source,
+      t.variant,
     ),
     index("click_rollups_link_bucket_idx").on(t.linkId, t.bucket),
     index("click_rollups_bucket_idx").on(t.bucket),

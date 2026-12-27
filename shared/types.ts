@@ -20,6 +20,17 @@ export interface GeoRule {
   url: string;
 }
 
+/** One extra A/B destination. `weight` is the percent of visitors it gets; the
+ *  link's own `destination` keeps whatever is left of 100. */
+export interface LinkVariant {
+  id: string;
+  url: string;
+  weight: number;
+}
+
+/** Variant id recorded for visitors who got the link's own `destination`. */
+export const MAIN_VARIANT = "main";
+
 export interface LinkDTO {
   id: string;
   slug: string;
@@ -31,6 +42,14 @@ export interface LinkDTO {
   desktopUrl: string | null;
   /** Per-country redirect overrides (take precedence over OS routing). */
   geoRules: GeoRule[];
+  /** Extra A/B destinations; empty = no split test. */
+  variants: LinkVariant[];
+  /** ISO time the link opens, or null when it is open already. */
+  startsAt: string | null;
+  /** Total human clicks allowed, or null for unlimited. */
+  maxClicks: number | null;
+  /** Where visitors go after expiry or the click limit; null = the notice page. */
+  fallbackUrl: string | null;
   isActive: boolean;
   expiresAt: string | null;
   clickCount: number;
@@ -136,6 +155,10 @@ export interface StatsDTO {
   uniquesTracked?: boolean;
   windows: StatsWindows;
   bestDay: { day: string; count: number } | null;
+  /** Visits that came from a scanned QR code (part of totalClicks). */
+  qrScans: number;
+  /** Human visits per A/B variant id; empty when nothing was split. */
+  variants: NameCount[];
   directClicks: number;
   referrerClicks: number;
   /** Automated traffic (crawlers/monitors/CLIs) filtered out of the numbers above. */

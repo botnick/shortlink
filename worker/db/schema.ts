@@ -12,7 +12,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { GeoRule } from "@shared/types";
+import type { GeoRule, LinkVariant } from "@shared/types";
 
 // Sentinel used so a NULL domain (the default short host) participates in the
 // per-domain unique slug index — Postgres treats NULLs as distinct otherwise.
@@ -88,6 +88,15 @@ export const links = pgTable(
     // Optional per-country redirect overrides ([{ country, url }]). When a
     // visitor's country matches, it wins over the per-OS targets and destination.
     geoRules: jsonb().$type<GeoRule[]>(),
+    // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
+    // remaining share; ids are stable so stats survive a reorder.
+    variants: jsonb().$type<LinkVariant[]>(),
+    // Opens at this time; before it, visitors get the "not open yet" page.
+    startsAt: timestamp({ withTimezone: true }),
+    // Total human clicks allowed, or null for unlimited (exact, via a DO).
+    maxClicks: integer(),
+    // Where visitors go once the link has expired or used up its clicks.
+    fallbackUrl: text(),
     // Optional password gate (PBKDF2 hash). When set, the redirect serves a
     // password prompt instead of forwarding until the visitor unlocks it.
     passwordHash: text(),
@@ -186,6 +195,10 @@ export const clicks = pgTable(
     // Bot/automation traffic (curl, monitors, crawlers). Kept for auditing but
     // excluded from analytics; null on legacy rows = treated as human.
     isBot: boolean(),
+    // "qr" when the visit came from a scanned code, null for a plain click.
+    source: text(),
+    // A/B variant id that served this click; null when the link has no split.
+    variant: text(),
   },
   (t) => [
     index("clicks_link_created_idx").on(t.linkId, t.createdAt),
@@ -215,6 +228,8 @@ export const clickRollups = pgTable(
     os: text().notNull().default(""),
     deviceType: text().notNull().default(""),
     isBot: boolean().notNull().default(false),
+    source: text().notNull().default(""),
+    variant: text().notNull().default(""),
     count: integer().notNull().default(0),
   },
   (t) => [
@@ -227,6 +242,8 @@ export const clickRollups = pgTable(
       t.os,
       t.deviceType,
       t.isBot,
+      t.source,
+      t.variant,
     ),
     index("click_rollups_link_bucket_idx").on(t.linkId, t.bucket),
     index("click_rollups_bucket_idx").on(t.bucket),

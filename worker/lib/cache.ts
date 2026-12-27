@@ -2,7 +2,7 @@
  * Edge cache for the redirect hot path. Postgres stays the source of truth;
  * KV is a globally-replicated read cache so redirects rarely touch the DB.
  */
-import type { GeoRule } from "@shared/types";
+import { MAIN_VARIANT, type GeoRule, type LinkVariant } from "@shared/types";
 
 export interface CachedLink {
   id: string;
@@ -13,6 +13,12 @@ export interface CachedLink {
   desktopUrl: string | null;
   /** Per-country redirect overrides; absent on links cached before this shipped. */
   geoRules?: GeoRule[] | null;
+  /** The four below are absent on links cached before they shipped. */
+  variants?: LinkVariant[] | null;
+  /** epoch ms */
+  startsAt?: number | null;
+  maxClicks?: number | null;
+  fallbackUrl?: string | null;
   isActive: boolean;
   /** true when the link is password-gated (the hash itself stays in the DB) */
   hasPassword: boolean;
@@ -42,6 +48,44 @@ export function routeDestination(
   if (os === "Android" && link.androidUrl) return link.androidUrl;
   if (deviceType === "desktop" && link.desktopUrl) return link.desktopUrl;
   return link.destination;
+}
+
+/** Deterministic 0–99 bucket (FNV-1a), so one visitor always lands on the same
+ *  side of a split without a cookie. */
+export function splitBucket(seed: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  // FNV's low bits are weak on similar inputs; mix before the modulo.
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x45d9f3b);
+  h ^= h >>> 16;
+  return (h >>> 0) % 100;
+}
+
+/**
+ * Routing plus the A/B split. Country and device rules are explicit, so they win
+ * and stay out of the test; only visitors heading for `destination` are split.
+ */
+export function pickTarget(
+  link: CachedLink,
+  country: string | null,
+  os: string | null,
+  deviceType: string | null,
+  bucket: number,
+): { url: string; variant: string | null } {
+  const variants = link.variants ?? [];
+  const url = routeDestination({ ...link, destination: "" }, country, os, deviceType);
+  if (url) return { url, variant: null };
+  if (variants.length === 0) return { url: link.destination, variant: null };
+  let edge = 0;
+  for (const v of variants) {
+    edge += v.weight;
+    if (bucket < edge) return { url: v.url, variant: v.id };
+  }
+  return { url: link.destination, variant: MAIN_VARIANT };
 }
 
 // 24h backstop only — correctness comes from explicit invalidation on every

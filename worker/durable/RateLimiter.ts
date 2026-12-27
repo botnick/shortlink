@@ -32,7 +32,34 @@ export class RateLimiter {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/counter") return this.counter(url);
+    if (url.pathname === "/cap") return this.cap(url);
     return this.take(url);
+  }
+
+  /**
+   * Exact click limit for one link. Calls are serialized per object, so two
+   * visitors can never both take the last click. Has no alarm: the count must
+   * outlive quiet periods.
+   *
+   * GET /cap?op=take|peek|reset&max=<n>[&seed=<n>] → { allowed } or
+   * { needSeed: true } when the object has never seen this link's total.
+   */
+  private async cap(url: URL): Promise<Response> {
+    const op = url.searchParams.get("op");
+    if (op === "reset") {
+      await this.storage.deleteAll();
+      return Response.json({ allowed: true });
+    }
+    const max = Number(url.searchParams.get("max"));
+    let n = await this.storage.get<number>("used");
+    if (n === undefined) {
+      const seed = url.searchParams.get("seed");
+      if (seed === null) return Response.json({ needSeed: true });
+      n = Math.max(0, Number(seed) || 0);
+    }
+    if (!(n < max)) return Response.json({ allowed: false });
+    if (op === "take") await this.storage.put("used", n + 1);
+    return Response.json({ allowed: true });
   }
 
   /** GET /take?cap=<n>&refill=<perSec>&now=<ms> → { allowed: boolean }. */

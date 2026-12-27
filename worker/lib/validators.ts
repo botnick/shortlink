@@ -398,6 +398,20 @@ const geoRulesField = z
     return arr.filter((r) => (seen.has(r.country) ? false : seen.add(r.country)));
   });
 
+// A/B split: up to 4 extra destinations. Whatever is left of 100% stays on the
+// link's own destination, so the weights may add up to at most 100.
+const variantsField = z
+  .array(
+    z.object({
+      id: z.string().regex(/^[a-z0-9]{1,12}$/).refine((v) => v !== "main", "Reserved id"),
+      url: httpUrl,
+      weight: z.number().int().min(1).max(100),
+    }),
+  )
+  .max(4)
+  .refine((a) => new Set(a.map((v) => v.id)).size === a.length, "Variant ids must be unique")
+  .refine((a) => a.reduce((n, v) => n + v.weight, 0) <= 100, "Traffic shares add up to more than 100%");
+
 // AI link assistant: just needs the destination to scrape + suggest from.
 export const assistLinkSchema = z.object({ destination: httpUrl });
 
@@ -407,6 +421,10 @@ export const createLinkSchema = z.object({
   androidUrl: deepLink.optional(),
   desktopUrl: deepLink.optional(),
   geoRules: geoRulesField.optional(),
+  variants: variantsField.optional(),
+  startsAt: isoDate.nullable().optional(),
+  maxClicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
+  fallbackUrl: deepLink.optional(),
   password: linkPassword.optional(),
   slug: slugField.optional(),
   domainId: linkDomainId.optional(),
@@ -425,6 +443,10 @@ export const updateLinkSchema = z.object({
   androidUrl: deepLink.optional(),
   desktopUrl: deepLink.optional(),
   geoRules: geoRulesField.optional(),
+  variants: variantsField.optional(),
+  startsAt: isoDate.nullable().optional(),
+  maxClicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
+  fallbackUrl: deepLink.optional(),
   password: linkPassword.optional(),
   qrConfig: qrConfigField.optional(),
   // Editable back-half + domain. The previous (domain, slug) is retired to an
