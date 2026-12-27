@@ -33,13 +33,25 @@ const ASSETS = {
     });
   },
 };
+const r2 = new Map<string, unknown>();
+const LOGO_BUCKET = {
+  async get(k: string) { return r2.get(k) ?? null; },
+  async put(k: string, v: unknown) { r2.set(k, v); },
+  async delete(k: string) { r2.delete(k); },
+};
+// Workers-only global used to inject SEO tags; the API assertions don't need it.
+(globalThis as Record<string, unknown>).HTMLRewriter ??= class {
+  on() { return this; }
+  transform(r: Response) { return r; }
+};
 const env = {
+  LOGO_BUCKET,
   HYPERDRIVE: { connectionString: DB_URL },
   LINKS_KV,
   ASSETS,
   APP_URL: "https://localhost",
   SESSION_SECRET: "test-session-secret-0123456789abcdef",
-  SETUP_TOKEN: "correct-setup-token",
+  SETUP_TOKEN: "correct-setup-token-0123456789",
 };
 
 // --- assert harness ---------------------------------------------------------
@@ -172,7 +184,7 @@ async function main() {
     check("setup wrong token -> 403", bad.status === 403, bad.json);
 
     const csrfless = await req("POST", "/api/setup", {
-      body: { token: "correct-setup-token", appName: "X", email: "a@b.com", password: "password123", registrationEnabled: false },
+      body: { token: "correct-setup-token-0123456789", appName: "X", email: "a@b.com", password: "password123", registrationEnabled: false },
       headers: { origin: "https://evil.example" },
     });
     check("setup bad Origin (CSRF) -> 403", csrfless.status === 403, csrfless.status);
@@ -180,7 +192,7 @@ async function main() {
     const ok = await req("POST", "/api/setup", {
       jar: admin,
       body: {
-        token: "correct-setup-token",
+        token: "correct-setup-token-0123456789",
         appName: "Test App",
         email: "admin@example.test",
         password: "adminpassword123",
@@ -193,7 +205,7 @@ async function main() {
 
     const again = await req("POST", "/api/setup", {
       body: {
-        token: "correct-setup-token",
+        token: "correct-setup-token-0123456789",
         appName: "Hax",
         email: "hax@example.test",
         password: "password123",
@@ -290,7 +302,7 @@ async function main() {
     });
     check("redirect (KV miss) -> 302", r1.status === 302, r1.status);
     check("redirect Location correct", r1.res.headers.get("location") === "https://example.com/landing-page", r1.res.headers.get("location"));
-    check("KV warmed after miss", kvStore.has(`link:${slug}`));
+    check("KV warmed after miss", kvStore.has(`link:_:${slug}`));
 
     const r2 = await req("GET", `/${slug}`, {
       headers: {
