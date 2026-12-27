@@ -1,24 +1,57 @@
-# Shortlink — self-hosted URL shortener on Cloudflare
+# Shortlink: self-hosted URL shortener on Cloudflare Workers
 
-> **Open-source, self-hosted URL shortener & link-management platform** — a [Bitly](https://bitly.com) / TinyURL alternative you fully own. Branded short links on your own domain, a QR-code studio, bot-filtered click analytics, a REST API and an MCP server — running entirely on **Cloudflare Workers** for **$0** on the free plan.
-
-Create short links on **your own domain** (`go.yoursite.com/<slug>`), track every click with privacy-first analytics, and let your whole team manage links from one dashboard — **no monthly SaaS bill, no vendor lock-in**.
-
-- 🔗 **Branded short links** — random or custom back-halves, per-domain slugs, expiry, pause, tags & search, per-OS deep links, password-protected links, UTM builder, bulk CSV import
-- 📊 **Privacy-first analytics** — totals, uniques, time charts, countries, referrers, device/browser/OS, live feed; bot traffic auto-excluded; CSV/JSON export
-- 🎨 **QR-code studio** — frames, shapes, colors, gradients, logo library, saved presets; export PNG / SVG / JPEG
-- 🤖 **REST API + MCP server** — API keys and 12 MCP tools so AI agents can manage your links
-- 🛡️ **Self-hosted human check** — invisible proof-of-work + optional mini-game CAPTCHA, no third party
-- 💸 **$0 on Cloudflare** — Workers + KV + R2 + (D1 or Postgres), free-tier friendly; configure everything in-app, no redeploy
+**Shortlink is a free, open-source URL shortener you host yourself.** It is a [Bitly](https://bitly.com) and TinyURL alternative that puts branded short links on your own domain, with a QR code generator, click analytics, a REST API and an MCP server for AI agents. It runs entirely on **Cloudflare Workers** and is designed to fit the free plan.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/botnick/shortlink)
 
-> **Deploy your own in one click** with the button above — or clone and `npm run dev` for local.
-> Stack: **Cloudflare Workers · Hono · React 19 + Vite + Tailwind v4 · Drizzle ORM · Postgres or D1**
+[![CI](https://github.com/botnick/shortlink/actions/workflows/ci.yml/badge.svg)](https://github.com/botnick/shortlink/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/url-shortener-dashboard-dark.webp">
+  <img src="docs/images/url-shortener-dashboard.webp" alt="Shortlink dashboard listing branded short links with tags and click counts" width="100%">
+</picture>
 
-## What you get
+<sub>Screenshots show the real app running locally with sample data. "Northpeak" is a made-up brand.</sub>
+
+**Jump to:** [Screenshots](#screenshots) · [Features](#features) · [Deploy](#deploy-your-own-url-shortener) · [Local setup](#quick-start-local-5-minutes) · [API and MCP](#rest-api-and-mcp-server) · [Docs](#documentation) · [FAQ](#faq)
+
+## Why self-host your short links?
+
+- **Your domain, your links.** Share `go.yoursite.com/sale`, and keep the links and click data in your own Cloudflare account.
+- **No subscription.** The D1 setup needs no external database and is built around Cloudflare's free-tier limits.
+- **Privacy-first analytics.** Visitor IPs are stored only as salted hashes, and bot clicks are left out of your numbers.
+- **One app for the team.** Accounts, custom domains, API keys and branding are managed in the browser, with no redeploy.
+
+## Screenshots
+
+### Click analytics without the bots
+
+See where clicks come from: referrers, countries, devices, browsers and operating systems, over 24 hours to all time.
+
+<img src="docs/images/link-click-analytics.webp" alt="Link click analytics showing direct and referrer traffic, top referrers and devices" width="100%">
+
+### QR code generator with frames, colors and logos
+
+Every short link gets a QR code. Style it, save the design to the link, and download it as PNG, SVG or JPEG.
+
+<img src="docs/images/qr-code-generator.webp" alt="QR code generator with a Scan Me frame, frame styles and color settings" width="100%">
+
+### Send visitors to a different URL by country or device
+
+One short link can open a German store page in Germany, the App Store on iPhone and your website everywhere else.
+
+<img src="docs/images/country-routing-link-editor.webp" alt="Short link editor with country routing rules for Germany, France and Japan" width="100%">
+
+### Works on your phone
+
+<p align="center">
+  <img src="docs/images/mobile-link-analytics.webp" alt="Short link analytics on a mobile phone" width="38%">
+  &nbsp;&nbsp;
+  <img src="docs/images/mobile-qr-code.webp" alt="QR code for a short link on a mobile phone" width="38%">
+</p>
+
+## Features
 
 - **Links** — random or custom back-halves, expiry, pause, tags + search, per-OS deep links
   (iOS / Android / desktop), **per-country routing**, password-protected links, a UTM builder, and
@@ -47,19 +80,13 @@ Create short links on **your own domain** (`go.yoursite.com/<slug>`), track ever
   AI assistant + click-logging mode toggles, retention — **everything is configured in the app;
   nothing needs a redeploy.**
 
-## Documentation
+## Deploy your own URL shortener
 
-| Doc | What's inside |
-| --- | --- |
-| **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** | Step-by-step deploy to production — copy-paste friendly |
-| **[docs/CUSTOM-DOMAINS.md](docs/CUSTOM-DOMAINS.md)** | Put the app on your own domain + give members theirs (Workers Custom Domains / Cloudflare for SaaS) |
-| **[docs/CLOUDFLARE-API-TOKEN.md](docs/CLOUDFLARE-API-TOKEN.md)** | Create the API tokens this project uses, with least-privilege permissions |
-| **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Every setting: deploy-time (wrangler), secrets, and the admin knobs |
-| **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | How it works: request pipeline, redirect hot path, data model, the $0 design |
-| **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** | Common errors and how to fix them |
-| **[docs/human-check-v3.md](docs/human-check-v3.md)** | The human-check (CAPTCHA) threat model |
+Click **Deploy to Cloudflare** at the top of this page, or deploy from the command line. The
+[deployment guide](docs/DEPLOYMENT.md) covers every step, and
+[custom domains](docs/CUSTOM-DOMAINS.md) shows how to serve links from your own domain.
 
----
+**Stack:** Cloudflare Workers · Hono · React 19 · Vite · Tailwind CSS v4 · Drizzle ORM · Cloudflare D1 or Postgres
 
 ## Quick start (local, ~5 minutes)
 
@@ -97,7 +124,57 @@ value — the route is derived from it, no file edits; see
 **[docs/CUSTOM-DOMAINS.md](docs/CUSTOM-DOMAINS.md)**), then `npm run deploy` (it also applies the D1
 schema). Full copy-paste walkthrough in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
 
----
+## REST API and MCP server
+
+Create an API key in the app, then shorten a URL with one request:
+
+```bash
+curl -X POST https://go.yoursite.com/api/v1/links \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"destination": "https://example.com", "slug": "my-link"}'
+```
+
+The same key connects an AI agent to the built-in MCP server, which has 12 tools for creating, editing and analysing links. For Claude Code:
+
+```bash
+claude mcp add --transport http shortlink https://go.yoursite.com/mcp \
+  --header "Authorization: Bearer YOUR_API_KEY"
+```
+
+## Documentation
+
+| Doc | What's inside |
+| --- | --- |
+| **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** | Step-by-step deploy to production — copy-paste friendly |
+| **[docs/CUSTOM-DOMAINS.md](docs/CUSTOM-DOMAINS.md)** | Put the app on your own domain + give members theirs (Workers Custom Domains / Cloudflare for SaaS) |
+| **[docs/CLOUDFLARE-API-TOKEN.md](docs/CLOUDFLARE-API-TOKEN.md)** | Create the API tokens this project uses, with least-privilege permissions |
+| **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Every setting: deploy-time (wrangler), secrets, and the admin knobs |
+| **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | How it works: request pipeline, redirect hot path, data model, the $0 design |
+| **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** | Common errors and how to fix them |
+| **[docs/human-check-v3.md](docs/human-check-v3.md)** | The human-check (CAPTCHA) threat model |
+
+## FAQ
+
+### Is Shortlink really free?
+
+The software is free under the MIT license. Hosting is designed to stay within Cloudflare's free plan, whose limits apply to your account. A custom domain name costs whatever your registrar charges. See [Scale & cost](docs/DEPLOYMENT.md#scale--cost--what-0-really-means).
+
+### Can I use my own domain for short links?
+
+Yes. The app can run on your domain, and members can connect their own. See [custom domains](docs/CUSTOM-DOMAINS.md).
+
+### Do I need a server or an external database?
+
+No. It runs on Cloudflare Workers with D1, KV and R2. Postgres is optional.
+
+### What happens to old links when I change a slug?
+
+The old slug keeps redirecting to the same link, up to the alias limit set by the admin.
+
+### Can I import existing links?
+
+Yes, by CSV, up to 500 links at a time.
 
 ## Scripts
 
