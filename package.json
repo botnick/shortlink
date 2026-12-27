@@ -23,6 +23,8 @@
     "test:routing": "tsx tests/routing.ts",
     "test:blocklist": "tsx tests/blocklist.ts",
     "test:ai": "tsx tests/ai-assistant.ts",
+    "test:captcha:attack": "tsx tests/captcha-attack.ts",
+    "test:links": "tsx tests/link-features.ts",
     "test:captcha:risk": "tsx tests/captcha-risk.ts"
   },
   "dependencies": {

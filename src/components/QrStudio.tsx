@@ -496,7 +496,7 @@ export function QrStudio({
   const showFrameText = cfg.frameStyle !== "none" && cfg.frameStyle !== "box";
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[300px_1fr] lg:items-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
       {/* preview */}
       <div className="lg:sticky lg:top-20">
         <div className="space-y-4 rounded-xl border bg-card p-5">

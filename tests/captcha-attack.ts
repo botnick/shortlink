@@ -6,6 +6,7 @@
  * Run: npx tsx tests/captcha-attack.ts   (pure functions — no DB, no network)
  */
 import { GAME_PLUGINS } from "../worker/lib/captcha/games";
+import { solveMotion, twoPeaks, unpack } from "./motion-solver";
 import { assessBehavior } from "../worker/lib/captcha/risk";
 import type { CaptchaEvent, CaptchaEvidence, GameType, ScenePoint } from "../shared/captcha";
 
@@ -117,27 +118,6 @@ for (const type of ["slide", "rotate", "drag-target", "connect", "path-trace"] a
 }
 
 // --- Motion game: what does each kind of "eye" see? ---------------------------
-const R = 10;
-const unpack = (p: Any) => {
-  const raw = Buffer.from(p.frames, "base64"), per = Math.ceil((p.w * p.h) / 8);
-  return Array.from({ length: p.count }, (_, f) =>
-    Float32Array.from({ length: p.w * p.h }, (_, i) => (raw[f * per + (i >> 3)] >> (i & 7)) & 1));
-};
-/** Two best, well-separated discs of a per-cell score map (highest |z|). */
-function twoPeaks(map: Float32Array, w: number, h: number): ScenePoint[] {
-  let mean = 0;
-  for (const v of map) mean += v / map.length;
-  const all: { x: number; y: number; s: number }[] = [];
-  for (let y = R + 1; y < h - R - 1; y += 2)
-    for (let x = R + 1; x < w - R - 1; x += 2) {
-      let s = 0;
-      for (let dy = -R; dy <= R; dy += 1) for (let dx = -R; dx <= R; dx += 1) if (dx * dx + dy * dy <= R * R) s += map[(y + dy) * w + x + dx] - mean;
-      all.push({ x, y, s: Math.abs(s) });
-    }
-  all.sort((a, b) => b.s - a.s);
-  const b = all.find((q) => Math.hypot(q.x - all[0].x, q.y - all[0].y) > 2 * R + 8) ?? all[1];
-  return [all[0], b].map(({ x, y }) => ({ x, y }));
-}
 const line = (pts: ScenePoint[]): Play => ({ answer: {}, events: stroke(pts) });
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const motionBots: Record<string, (p: Any) => Play> = {
@@ -155,16 +135,7 @@ const motionBots: Record<string, (p: Any) => Play> = {
     const f = unpack(p);
     return line(twoPeaks(f[0].map((_, i) => Math.abs(f.reduce((s, g) => s + g[i], 0) / f.length - 0.5)), p.w, p.h));
   },
-  "purpose-built motion solver": (p) => {
-    const f = unpack(p), { w, h } = p, best = new Float32Array(w * h);
-    for (const [vx, vy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const m = new Float32Array(w * h);
-      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++)
-        for (let k = 1; k < f.length; k++) if (f[k][y * w + x] === f[k - 1][(y - vy) * w + x - vx]) m[y * w + x]++;
-      for (let i = 0; i < m.length; i++) best[i] = Math.max(best[i], m[i] ** 3);
-    }
-    return line(twoPeaks(best, w, h));
-  },
+  "purpose-built motion solver": (p) => line(solveMotion(p)),
 };
 if ("motion-link" in GAME_PLUGINS) {
   console.log("Motion game");

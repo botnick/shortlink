@@ -127,9 +127,9 @@ export function LinkEditor() {
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         {/* ---- Core form (destination + short link) ---- */}
-        <div className="space-y-4 lg:col-start-1 lg:row-start-1">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           {/* Destination (hero) */}
           <section className="space-y-3 rounded-2xl border bg-card p-5">
             <Label htmlFor="destination" className="text-sm font-medium">

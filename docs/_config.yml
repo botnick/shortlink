@@ -27,6 +27,8 @@ defaults:
     values: { seo_title: "How the URL shortener works on Cloudflare", description: "How Shortlink works on Cloudflare Workers: the redirect path, edge cache, database and free-plan design." }
   - scope: { path: CLOUDFLARE-API-TOKEN.md }
     values: { seo_title: "Cloudflare API tokens with least privilege", description: "Create the Cloudflare API tokens Shortlink needs, with the least permissions that work." }
+  - scope: { path: WEBHOOKS.md }
+    values: { seo_title: "Webhooks for short links: events, signatures, Discord", description: "Send short link clicks, edits and dead-link alerts to Discord or your own server, and verify the signature." }
   - scope: { path: TROUBLESHOOTING.md }
     values: { seo_title: "Fix common URL shortener errors", description: "Fixes for common Shortlink errors: setup, deploy, custom domains, redirects and analytics." }
   - scope: { path: human-check-v3.md }

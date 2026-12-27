@@ -72,7 +72,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
   };
 
   return (
-    <div className="order-last space-y-4 lg:order-none lg:col-start-1 lg:row-start-2">
+    <div className="order-last min-w-0 space-y-4 lg:order-none lg:col-start-1 lg:row-start-2">
       {showAdvanced ? (
         <>
           {/* Campaign tracking (UTM) */}

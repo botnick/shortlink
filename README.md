@@ -31,6 +31,12 @@ See where clicks come from: referrers, countries, devices, browsers and operatin
 
 <img src="docs/images/link-click-analytics.webp" alt="Link click analytics showing direct and referrer traffic, top referrers and devices" width="100%">
 
+### A/B tests and QR scans
+
+Split one link between several pages, and see how many visits came from a scanned code.
+
+<img src="docs/images/ab-test-qr-scans-analytics.webp" alt="A/B test results, QR scan count and clicks over time for a short link" width="100%">
+
 ### QR code generator with frames, colors and logos
 
 Every short link gets a QR code. Style it, save the design to the link, and download it as PNG, SVG or JPEG.
@@ -56,6 +62,13 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 - **Links** — random or custom back-halves, expiry, pause, tags + search, per-OS deep links
   (iOS / Android / desktop), **per-country routing**, password-protected links, a UTM builder, and
   bulk import (CSV, up to 500).
+- **A/B testing** — split a link between up to five destinations and see the traffic each one got. The
+  same visitor always gets the same page, without a cookie.
+- **Schedule and limits** — choose when a link opens and expires, stop it after an exact number of
+  clicks, and send late visitors to a fallback page.
+- **Dead-link check** — optional hourly job that marks links whose destination stopped working.
+- **Webhooks** — signed events for clicks, edits, click limits and dead links, to
+  [Discord or your own server](docs/WEBHOOKS.md).
 - **Country routing** — send visitors from specific countries (ISO-3166) to different URLs; matched
   at the edge from `request.cf.country`, ahead of the per-OS targets. No extra service, no cost.
 - **AI link assistant** — optional one-click slug + social-card (title/description) suggestions from
@@ -63,7 +76,7 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 - **Per-domain back-halves** — slugs are unique *per domain*, so each member can run links on their
   own custom domain. Editing a back-half keeps the old one redirecting (Bitly-style retired aliases).
 - **QR studio** — frames, shapes, colors, gradients, logo library, saved presets, PNG/SVG/JPEG.
-- **Analytics** — totals, uniques, an adaptive time chart (hourly for 24h, daily otherwise), countries,
+- **Analytics** — totals, uniques, QR scans counted apart from clicks, an adaptive time chart (hourly for 24h, daily otherwise), countries,
   referrers, device/browser/OS, live activity feed. Bot traffic is detected and excluded from every
   number. Export raw clicks as **CSV** (per link or, for admins, across everything) or the summary as JSON.
 - **Built to scale on $0** — an optional **rollup logging mode** aggregates clicks through a Durable
@@ -72,9 +85,9 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 - **SEO, server-rendered** — canonical, Open Graph / Twitter cards, and WebSite/Organization JSON-LD
   injected into the page `<head>`, plus `/sitemap.xml` and `/robots.txt` — all driven by the admin
   branding settings, with a one-switch indexing toggle.
-- **Accounts** — email + password, server-side sessions, active-session list, soft-delete account
-  closure. A **self-hosted human check** (invisible proof-of-work + optional mini-games — no third party)
-  guards sign-in / sign-up.
+- **Accounts** — email + password, **passkeys**, two-step sign-in with recovery codes, active-session
+  list, soft-delete account closure. A **self-hosted human check** (proof-of-work plus a motion puzzle
+  that a screenshot can't solve — no third party) guards sign-in / sign-up.
 - **Public REST API + API keys** and an **MCP server** (12 tools) so AI agents can manage links.
 - **Admin console** — branding/SEO, abuse limits, custom-domain setup (with a free-tier cost cap),
   AI assistant + click-logging mode toggles, retention — **everything is configured in the app;
@@ -150,6 +163,7 @@ claude mcp add --transport http shortlink https://go.yoursite.com/mcp \
 | **[docs/CUSTOM-DOMAINS.md](docs/CUSTOM-DOMAINS.md)** | Put the app on your own domain + give members theirs (Workers Custom Domains / Cloudflare for SaaS) |
 | **[docs/CLOUDFLARE-API-TOKEN.md](docs/CLOUDFLARE-API-TOKEN.md)** | Create the API tokens this project uses, with least-privilege permissions |
 | **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** | Every setting: deploy-time (wrangler), secrets, and the admin knobs |
+| **[docs/WEBHOOKS.md](docs/WEBHOOKS.md)** | Webhook events, signature check, retries |
 | **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | How it works: request pipeline, redirect hot path, data model, the $0 design |
 | **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** | Common errors and how to fix them |
 | **[docs/human-check-v3.md](docs/human-check-v3.md)** | The human-check (CAPTCHA) threat model |
@@ -172,6 +186,11 @@ No. It runs on Cloudflare Workers with D1, KV and R2. Postgres is optional.
 
 The old slug keeps redirecting to the same link, up to the alias limit set by the admin.
 
+### Do QR codes I already printed count as scans?
+
+They keep working, but count as clicks. Codes made since scan counting was added carry a marker
+(`?qr=1`), so download the code again before your next print run.
+
 ### Can I import existing links?
 
 Yes, by CSV, up to 500 links at a time.
@@ -188,6 +207,8 @@ Yes, by CSV, up to 500 links at a time.
 | `npm run db:migrate:d1` | Apply D1 migrations `--remote` (resolves the auto-provisioned id) |
 | `npm run db:generate` / `:sqlite` | Generate a Drizzle migration after a schema change (do **both**) |
 | `npm run db:studio` | Open Drizzle Studio |
+| `npm run test:captcha:attack` | Play the attacker against every human-check game and print pass rates |
+| `BASE=… SETUP_TOKEN=… npm run test:links` | Schedule, limit, A/B and QR tests against a dev server with an **empty** database |
 | `DBURL=… npm run test:e2e` | Full-API integration test against a **throwaway** Postgres |
 
 See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#dev-helper-scripts) for the dev seed helpers.

@@ -1,4 +1,36 @@
-# Human Check v3 — interactive game CAPTCHA
+# Human check: a self-hosted game CAPTCHA
+
+## What changed in v4
+
+We wrote a bot that reads each v3 puzzle from the JSON the browser receives and forges a hand-like
+gesture (`npm run test:captcha:attack`, 400 rounds per game). Seven of the eight v3 games gave it a
+clean pass every time: the notch position, the dot's angle and the arrow sequence were in the payload,
+and shapes could be told apart by counting corners. So:
+
+- **The last puzzle is always the motion game.** Two patches of texture drift inside TV static and you
+  draw a line between them. Every frame is random noise, so a screenshot shows nothing, and nothing in
+  the payload names the spots. The v3 games are now only optional warm-ups.
+- **The gesture is the answer.** The server reads where the drag started and ended from the recorded
+  path. Slide and rotate also have to end where their answer claims.
+- **A recording can't be longer than real time**, and a drag that was already used is refused.
+- **Sign-up always asks for one game**, even in Invisible mode (admin setting).
+- **Proof-of-work starts higher** for requests that don't look like a browser.
+
+| Attacker | Clean pass on the motion game |
+| --- | --- |
+| Reads the JSON and guesses a line | 2% |
+| One screenshot | 2% |
+| Difference between two frames | 1% |
+| Average of all frames | 13–18% |
+| A solver written for this game (motion correlation) | 100% |
+
+The last row is the honest limit: someone who studies this game can beat it, and then only
+proof-of-work, rate limits and per-account limits slow them down. The keyboard lane, which screen
+reader users need, still shows its arrows to the browser. It costs 8× the proof-of-work and can be
+opened 12 times per 10 minutes from one address. People who prefer reduced motion start there.
+
+The rest of this page describes the layers around the game. They were built for v3 and still apply;
+where a section says a visual game can be the last one, the list above wins.
 
 A self-hosted, server-authoritative human-verification layer for sign-in and
 sign-up. Turnstile-style lifecycle (challenge → token → siteverify-on-consume).
