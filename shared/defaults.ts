@@ -18,9 +18,13 @@ export const DEFAULT_BRAND_COPY: BrandCopy = {
       heading: "Link not found",
       sub: "There’s no link at this address. It may have been mistyped or removed.",
     },
+    scheduled: {
+      heading: "Not open yet",
+      sub: "This link hasn’t opened yet. Please come back later.",
+    },
     expired: {
       heading: "Link expired",
-      sub: "This link has reached its expiry date and no longer works.",
+      sub: "This link has ended and no longer works.",
     },
     disabled: {
       heading: "Link unavailable",

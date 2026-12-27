@@ -1,3 +1,4 @@
+import { qrTarget } from "@shared/types";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Check, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
@@ -64,7 +65,7 @@ export function QrLinkPage() {
   useEffect(() => {
     if (!cfg || !data) return;
     let active = true;
-    renderQrSvg(cfg, data.shortUrl)
+    renderQrSvg(cfg, qrTarget(data.shortUrl))
       .then((raw) => active && setSvg(composeFrame(raw, cfg).svg))
       .catch(() => {});
     return () => {
@@ -74,7 +75,7 @@ export function QrLinkPage() {
 
   async function download(kind: "png" | "svg") {
     if (!cfg || !data) return;
-    const composed = composeFrame(await renderQrSvg(cfg, data.shortUrl), cfg);
+    const composed = composeFrame(await renderQrSvg(cfg, qrTarget(data.shortUrl)), cfg);
     if (kind === "svg") {
       downloadBlob(
         new Blob([composed.svg], { type: "image/svg+xml" }),

@@ -9,7 +9,7 @@
  */
 import type { SlidePayload } from "@shared/captcha";
 import { pick, randInt } from "../rng";
-import { COLORS, asRecord, countMoves } from "./helpers";
+import { COLORS, asRecord, countMoves, pathPoints } from "./helpers";
 import type { GamePlugin, GameValidateInput } from "./types";
 
 type Secret = {
@@ -50,6 +50,9 @@ export const slide: GamePlugin = {
     if (inputMode === "keyboard") {
       return events.some((e) => e.t === "key-down");
     }
-    return countMoves(events) >= 3;
+    if (countMoves(events) < 3) return false;
+    // The drag has to END where the answer says it did.
+    const last = pathPoints(events).pop();
+    return last !== undefined && Math.abs(last.x - a.pos) <= 4;
   },
 };

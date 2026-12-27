@@ -338,6 +338,7 @@ const THEME_INDEX: Record<string, number> = Object.fromEntries(
  * CV model can't memorise a fixed layout. Cohesion + variety, no logic touched.
  */
 const THEME_POOLS: Record<GameType, string[]> = {
+  "motion-link": ["space"], // covered by the static
   slide: ["cyber", "synth"], // a horizontal rail / neon track
   "drag-target": ["space", "desert"], // open field + a place to dock/land
   "tap-match": ["forest", "ocean"], // calm, uncluttered — the match stands out

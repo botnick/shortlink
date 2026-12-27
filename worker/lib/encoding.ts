@@ -15,6 +15,15 @@ export function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
+export function bytesToBase64(bytes: Uint8Array): string {
+  let s = "";
+  // Chunked: spreading a large array into fromCharCode overflows the stack.
+  for (let i = 0; i < bytes.length; i += 8192) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(s);
+}
+
 /** Constant-time comparison of two byte arrays. */
 export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;

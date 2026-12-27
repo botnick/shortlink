@@ -4,6 +4,7 @@ import { ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfig } from "@/lib/config";
 import { composeFrame, makeDefault, renderQrSvg, svgDataUrl, type QrCfg } from "@/lib/qr";
+import { qrTarget } from "@shared/types";
 import { CopyRow } from "./CopyRow";
 
 /** QR block in the preview rail: a live QR plus its public /qr/<slug> share page.
@@ -39,7 +40,7 @@ export function QrCard({
     // never auto-stamp it onto a user's QR; they opt in via the QR studio.
     const withLogo = config.logoUrl ? { ...base, logoSrc: config.logoUrl } : base;
     const cfg = savedConfig ? { ...withLogo, ...(savedConfig as Partial<QrCfg>) } : withLogo;
-    renderQrSvg(cfg, shortUrl)
+    renderQrSvg(cfg, qrTarget(shortUrl))
       .then((raw) => {
         if (active) setSvg(composeFrame(raw, cfg).svg);
       })

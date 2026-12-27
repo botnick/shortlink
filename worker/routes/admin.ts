@@ -47,6 +47,7 @@ import {
   captchaEnforceFrom,
   captchaTransportBindFrom,
   captchaReputationFrom,
+  captchaRegisterGameFrom,
   challengeModeFrom,
   createRateLimitFrom,
   emailBlockDaysFrom,
@@ -155,6 +156,7 @@ function toSettingsDTO(map: Record<string, unknown>): SettingsDTO {
     captchaEnforce: captchaEnforceFrom(map),
     captchaTransportBind: captchaTransportBindFrom(map),
     captchaReputation: captchaReputationFrom(map),
+    captchaRegisterGame: captchaRegisterGameFrom(map),
     cfZoneId: cfZoneIdFrom(map),
     cfFallbackHost: cfFallbackHostFrom(map),
     cfConfigured: cfConfiguredFrom(map),
@@ -379,6 +381,9 @@ admin.patch("/settings", zValidator("json", settingsSchema), async (c) => {
   }
   if (input.captchaTransportBind !== undefined) {
     await setSetting(db, schema, SETTING_KEYS.captchaTransportBind, input.captchaTransportBind);
+  }
+  if (input.captchaRegisterGame !== undefined) {
+    await setSetting(db, schema, SETTING_KEYS.captchaRegisterGame, input.captchaRegisterGame);
   }
   if (input.captchaReputation !== undefined) {
     await setSetting(db, schema, SETTING_KEYS.captchaReputation, input.captchaReputation);

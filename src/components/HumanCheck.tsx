@@ -58,7 +58,12 @@ export function HumanCheck({
   const phaseRef = useRef<Phase>("loading");
   phaseRef.current = phase;
   // Phase H — once a user opts into the keyboard-only check, stay on it.
-  const accessibleRef = useRef(false);
+  // Anyone who asked their system for less motion starts there: the main game is
+  // made of moving static.
+  const accessibleRef = useRef(
+    typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
   // A fresh decorative pixel-art backdrop per challenge (purely cosmetic).
   const [themeSeed, setThemeSeed] = useState(() => Math.floor(Math.random() * 1e9));
 

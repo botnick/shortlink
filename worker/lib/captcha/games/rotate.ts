@@ -7,7 +7,7 @@
 import type { RotatePayload } from "@shared/captcha";
 import { SCENE_H } from "@shared/captcha";
 import { pick, randFloat } from "../rng";
-import { COLORS, angDiff, asRecord } from "./helpers";
+import { COLORS, angDiff, asRecord, pathPoints } from "./helpers";
 import type { GamePlugin, GameValidateInput } from "./types";
 
 type Secret = {
@@ -58,7 +58,7 @@ export const rotate: GamePlugin = {
     };
   },
 
-  validate({ secret, answer, events, tolerance }: GameValidateInput) {
+  validate({ payload, secret, answer, events, inputMode, tolerance }: GameValidateInput) {
     const s = secret as unknown as Secret;
     const a = asRecord(answer);
     if (!a || typeof a.angle !== "number" || !Number.isFinite(a.angle)) {
@@ -69,6 +69,13 @@ export const rotate: GamePlugin = {
     const gestures = events.filter(
       (e) => e.t === "pointer-move" || e.t === "key-down",
     );
-    return gestures.length >= 2;
+    if (gestures.length < 2) return false;
+    if (inputMode === "keyboard") return true;
+    // The pointer must finish on the side of the pivot the answer claims.
+    const { pos } = (payload as RotatePayload).arrow;
+    const last = pathPoints(events).pop();
+    if (!last) return false;
+    const end = (Math.atan2(last.y - pos.y, last.x - pos.x) * 180) / Math.PI;
+    return angDiff(end, a.angle) <= 8;
   },
 };

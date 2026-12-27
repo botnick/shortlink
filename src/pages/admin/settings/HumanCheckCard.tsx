@@ -17,6 +17,7 @@ import { SettingsCard } from "./SettingsCard";
 import type { SettingsPatch } from "./useSettingsData";
 
 const GAME_LABELS: Record<(typeof POOL_GAME_TYPES)[number], string> = {
+  "motion-link": "Link the drifting patches",
   slide: "Slide to notch",
   "drag-target": "Drag to target",
   "tap-match": "Tap the shape",
@@ -78,6 +79,9 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
   const [captchaReputation, setCaptchaReputation] = useState(
     initial.captchaReputation ?? true,
   );
+  const [captchaRegisterGame, setCaptchaRegisterGame] = useState(
+    initial.captchaRegisterGame ?? true,
+  );
   const [saving, setSaving] = useState(false);
   const [captchaStats, setCaptchaStats] = useState<Record<string, unknown> | null>(null);
 
@@ -112,6 +116,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
         captchaEnforce,
         captchaTransportBind,
         captchaReputation,
+        captchaRegisterGame,
       });
       toast.success("Human check saved");
     } catch (err) {
@@ -169,6 +174,21 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           checked={captchaReputation}
           onCheckedChange={setCaptchaReputation}
           aria-label="Abuse reputation"
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
+        <div>
+          <p className="text-sm font-medium">Always play one game on sign-up</p>
+          <p className="text-xs text-muted-foreground">
+            In Invisible mode, sign-in can still pass silently but new accounts
+            solve one short game. Turn off to let sign-ups pass silently too.
+          </p>
+        </div>
+        <Switch
+          checked={captchaRegisterGame}
+          onCheckedChange={setCaptchaRegisterGame}
+          aria-label="Always play one game on sign-up"
         />
       </div>
 
@@ -268,8 +288,9 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           })}
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Each challenge picks randomly from this pool (at least one stays on);
-          retries always rotate to a different game.
+          The last game is always “Link the drifting patches”, the only one whose
+          answer never reaches the browser. The others are used as warm-ups when
+          “Games per challenge” is above 1.
         </p>
       </div>
 

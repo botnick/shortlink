@@ -22,7 +22,18 @@ interface RiskAssessment {
 }
 
 /** Protocol violations a real browser client cannot emit. */
-export function hardFailure(evidence: CaptchaEvidence): string | null {
+export function hardFailure(
+  evidence: CaptchaEvidence,
+  /** Server time since this puzzle was issued. */
+  elapsedMs = Infinity,
+): string | null {
+  // The browser's clock starts after the puzzle arrives, so a recording can't be
+  // longer than the time that really passed. Forged evidence that claims three
+  // seconds of dragging has to actually wait three seconds.
+  const last = evidence.events[evidence.events.length - 1]?.offsetMs ?? 0;
+  if (Math.max(last, evidence.completedAtOffsetMs) > elapsedMs + 1000) {
+    return "longer-than-real-time";
+  }
   if (evidence.completedAtOffsetMs < evidence.startedAtOffsetMs) {
     return "time-reversed";
   }
@@ -42,7 +53,7 @@ interface Positioned {
 
 // Games whose natural interaction is taps (no drag motion) vs a drag stream.
 const TAP_GAMES = new Set(["sort-3", "tap-match"]);
-const DRAG_GAMES = new Set(["slide", "drag-target", "rotate", "connect", "path-trace"]);
+const DRAG_GAMES = new Set(["motion-link", "slide", "drag-target", "rotate", "connect", "path-trace"]);
 
 export function assessBehavior(
   evidence: CaptchaEvidence,

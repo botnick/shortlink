@@ -51,8 +51,17 @@ export class EvidenceRecorder {
     return Math.max(0, Math.round(performance.now() - this.t0));
   }
 
+  /** Forget the gesture so far (a stray tap), keeping the clock running. */
+  reset() {
+    this.events = [];
+    this.startedAt = null;
+  }
+
   private push(e: CaptchaEvent) {
-    if (this.events.length >= this.maxEvents) return; // hard cap — cost control
+    // Hard cap (cost control), with the last slot kept for the release: losing the
+    // pointer-up of a slow drag would fail someone who solved it.
+    const cap = e.t === "pointer-move" ? this.maxEvents - 1 : this.maxEvents;
+    if (this.events.length >= cap) return;
     if (this.startedAt === null) this.startedAt = e.offsetMs;
     this.events.push(e);
   }

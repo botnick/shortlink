@@ -9,12 +9,14 @@ import { useProjects } from "@/lib/useProjects";
 import {
   applyUtm,
   EMPTY_UTM,
+  fromLocalInput,
   isHttpUrl,
   parseUtm,
   randomSlug,
   SLUG_OPTIONS,
   slugWords,
   suggestSource,
+  toLocalInput,
   toSlug,
   type SlugKind,
   type Utm,
@@ -27,6 +29,7 @@ import type {
   LinkAliasDTO,
   LinkAliasListDTO,
   LinkDTO,
+  LinkVariant,
   PreviewMode,
   UrlMetaDTO,
 } from "@shared/types";
@@ -63,6 +66,12 @@ export function useLinkEditorForm() {
   const [androidUrl, setAndroidUrl] = useState("");
   const [desktopUrl, setDesktopUrl] = useState("");
   const [geoRules, setGeoRules] = useState<GeoRule[]>([]);
+  const [variants, setVariants] = useState<LinkVariant[]>([]);
+  // datetime-local values (the browser's own time zone); "" = not set.
+  const [startsAt, setStartsAt] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [maxClicks, setMaxClicks] = useState("");
+  const [fallbackUrl, setFallbackUrl] = useState("");
   const [previewMode, setPreviewMode] = useState<PreviewMode>("off");
   const [ogTitle, setOgTitle] = useState("");
   const [ogDescription, setOgDescription] = useState("");
@@ -106,6 +115,11 @@ export function useLinkEditorForm() {
         setAndroidUrl(l.androidUrl ?? "");
         setDesktopUrl(l.desktopUrl ?? "");
         setGeoRules(l.geoRules ?? []);
+        setVariants(l.variants ?? []);
+        setStartsAt(toLocalInput(l.startsAt));
+        setExpiresAt(toLocalInput(l.expiresAt));
+        setMaxClicks(l.maxClicks ? String(l.maxClicks) : "");
+        setFallbackUrl(l.fallbackUrl ?? "");
         setPreviewMode(l.previewMode);
         setOgTitle(l.ogTitle ?? "");
         setOgDescription(l.ogDescription ?? "");
@@ -478,11 +492,36 @@ export function useLinkEditorForm() {
         .filter((r) => r.country && r.url),
     };
   }
+  function limits() {
+    return {
+      variants: variants.map((v) => ({ ...v, url: v.url.trim() })).filter((v) => v.url),
+      startsAt: fromLocalInput(startsAt, link?.startsAt),
+      expiresAt: fromLocalInput(expiresAt, link?.expiresAt),
+      maxClicks: maxClicks.trim() ? Number(maxClicks) : null,
+      fallbackUrl: fallbackUrl.trim() || null,
+    };
+  }
+  /** What's wrong with the schedule, limit or split, or null when it can be saved. */
+  function limitsError(): string | null {
+    const l = limits();
+    if (l.variants.some((v) => !isHttpUrl(v.url))) return "Every A/B destination must be a valid http(s) URL";
+    if (l.variants.some((v) => !Number.isInteger(v.weight) || v.weight < 1)) return "Each A/B share must be a whole number, at least 1%";
+    if (l.variants.reduce((n, v) => n + v.weight, 0) > 100) return "A/B shares add up to more than 100%";
+    if (l.startsAt && l.expiresAt && l.startsAt >= l.expiresAt) return "The link has to open before it expires";
+    if (l.maxClicks !== null && !(Number.isInteger(l.maxClicks) && l.maxClicks > 0)) return "Click limit must be a whole number above 0";
+    if (l.fallbackUrl && !isHttpUrl(l.fallbackUrl)) return "The fallback page must be a valid http(s) URL";
+    return null;
+  }
   function passwordField() {
     // On: set the typed password, else (edit) keep the existing one. Off: clear
     // an existing password, else there's nothing to send.
     if (passwordOn) return password.trim() ? { password } : {};
     return link?.hasPassword ? { password: null } : {};
+  }
+
+  /** Create accepts no nulls for expiry, so only send what was filled in. */
+  function newLinkLimits() {
+    return Object.fromEntries(Object.entries(limits()).filter(([, v]) => v !== null));
   }
 
   function addTag(raw: string) {
@@ -511,6 +550,11 @@ export function useLinkEditorForm() {
         toast.error(`${label} deep link must be a valid http(s) URL`);
         return;
       }
+    }
+    const problem = limitsError();
+    if (problem) {
+      toast.error(problem);
+      return;
     }
     if (passwordOn && !password.trim() && !(isEdit && link?.hasPassword)) {
       toast.error("Enter a password, or turn off password protection");
@@ -550,11 +594,14 @@ export function useLinkEditorForm() {
           domainId,
           isActive,
           ...deepLinks(),
+          ...limits(),
           ...previewPayload(),
         };
         const patch: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(candidate)) {
-          if (v !== ((link as unknown as Record<string, unknown>)[k] ?? null)) patch[k] = v;
+          const saved = (link as unknown as Record<string, unknown>)[k] ?? null;
+          // Routing rules and variants are arrays: compare what's in them.
+          if (JSON.stringify(v) !== JSON.stringify(saved)) patch[k] = v;
         }
         // Tags are an array — compare by value, not reference.
         if (JSON.stringify(effectiveTags) !== JSON.stringify(link.tags ?? []))
@@ -581,6 +628,7 @@ export function useLinkEditorForm() {
           projectId: selectedId ?? undefined,
           tags: effectiveTags,
           ...deepLinks(),
+          ...newLinkLimits(),
           ...passwordField(),
           ...previewPayload(),
         });
@@ -629,6 +677,16 @@ export function useLinkEditorForm() {
     setDesktopUrl,
     geoRules,
     setGeoRules,
+    variants,
+    setVariants,
+    startsAt,
+    setStartsAt,
+    expiresAt,
+    setExpiresAt,
+    maxClicks,
+    setMaxClicks,
+    fallbackUrl,
+    setFallbackUrl,
     previewMode,
     setPreviewMode,
     ogTitle,

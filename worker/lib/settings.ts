@@ -54,6 +54,7 @@ export const SETTING_KEYS = {
   captchaEnforce: "captcha_enforce",
   captchaTransportBind: "captcha_transport_bind",
   captchaReputation: "captcha_reputation",
+  captchaRegisterGame: "captcha_register_game",
   cfApiToken: "cf_api_token",
   cfZoneId: "cf_zone_id",
   cfFallbackHost: "cf_fallback_host",
@@ -194,6 +195,7 @@ export function brandCopyFrom(map: Record<string, unknown>): BrandCopy {
   return {
     errors: {
       "not-found": oneErr("not-found"),
+      scheduled: oneErr("scheduled"),
       expired: oneErr("expired"),
       disabled: oneErr("disabled"),
       "rate-limited": oneErr("rate-limited"),
@@ -399,12 +401,10 @@ export function challengeModeFrom(map: Record<string, unknown>): VerificationMod
 // --- Human check v3 (interactive game CAPTCHA) --------------------------------
 // Every knob is an admin setting; nothing about the check is hardcoded.
 
-// The default-on pool: the three games a person understands at a glance — slide
-// a handle into a notch, tap one shape, drag one shape into a ring. The more
-// dexterity-/cognition-heavy games (path-trace continuous stroke, rotate,
-// connect-the-pair, sort-by-size) ship implemented but OFF, so an admin can opt
-// in without us starting anyone — least of all an older user — on a harder puzzle.
-const DEFAULT_GAMES: GameType[] = ["slide", "tap-match", "drag-target"];
+// The pool only decides warm-ups: whatever is in it, the last game before a token
+// is the motion game (see finalPool). The other games put their answer in the
+// payload, so they are off unless an admin wants a longer check.
+const DEFAULT_GAMES: GameType[] = ["motion-link"];
 
 /** Which VISUAL games the pool may serve. Unknown/non-pool entries (e.g. the
  *  accessible `key-count`, which is never in the rotation) are dropped; an empty
@@ -520,6 +520,11 @@ export function captchaTransportBindFrom(map: Record<string, unknown>): boolean 
 /** Abuse reputation feeds the risk engine (Phase E). Default on. Recent per-IP /
  *  per-ASN check failures add a small capped risk so a grinding offender is
  *  blocked sooner. A real user (zero failures) scores zero. Off = inert. */
+/** Invisible mode: still ask for one game on sign-up. Default on. */
+export function captchaRegisterGameFrom(map: Record<string, unknown>): boolean {
+  return map[SETTING_KEYS.captchaRegisterGame] !== false;
+}
+
 export function captchaReputationFrom(map: Record<string, unknown>): boolean {
   return map[SETTING_KEYS.captchaReputation] !== false;
 }
@@ -542,6 +547,7 @@ export interface CaptchaConfig {
   enforce: boolean;
   transportBind: boolean;
   reputation: boolean;
+  registerGame: boolean;
 }
 
 export function captchaConfigFrom(map: Record<string, unknown>): CaptchaConfig {
@@ -565,6 +571,7 @@ export function captchaConfigFrom(map: Record<string, unknown>): CaptchaConfig {
     enforce: captchaEnforceFrom(map),
     transportBind: captchaTransportBindFrom(map),
     reputation: captchaReputationFrom(map),
+    registerGame: captchaRegisterGameFrom(map),
   };
 }
 

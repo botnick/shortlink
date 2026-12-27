@@ -32,6 +32,7 @@ import {
 } from "../settings";
 import { rateLimited } from "./rateLimit";
 import { getClientIp } from "../geo";
+import { counterBump, counterGet } from "../ratelimit";
 import {
   escalationFor,
   recordCheckFailure,
@@ -101,6 +102,31 @@ type CreateChallengeResult =
   | { ok: true; dto: CaptchaChallengeDTO }
   | { ok: false; error: "rate-limited" | "disabled" };
 
+/** Extra proof-of-work bits and per-IP openings / 10 min for the keyboard lane. */
+const ACCESSIBLE_POW = 3;
+const ACCESSIBLE_LIMIT = 12;
+
+/** Risk added when a drag is a copy of one already used. */
+const REPLAY_RISK = 60;
+const REPLAY_TTL = 6 * 3600;
+
+/** Has this exact drag (movement and timing, wherever it started) been submitted
+ *  before? Two real hands never match to a tenth of a unit and a millisecond over
+ *  8+ moves; a recording played back does. Only a hash is kept. */
+async function isReplayedDrag(c: AppContext, evidence: CaptchaEvidence): Promise<boolean> {
+  const m = evidence.events.filter((e) => e.t === "pointer-move");
+  if (m.length < 8) return false;
+  const steps = m.slice(1).map((e, i) => [
+    Math.round(((e.x ?? 0) - (m[i].x ?? 0)) * 10),
+    Math.round(((e.y ?? 0) - (m[i].y ?? 0)) * 10),
+    e.offsetMs - m[i].offsetMs,
+  ]);
+  const key = `drag:${(await sha256Hex(JSON.stringify(steps))).slice(0, 32)}`;
+  const seen = (await counterGet(c.env, key, true)) > 0;
+  if (!seen) await counterBump(c.env, key, REPLAY_TTL, true);
+  return seen;
+}
+
 export async function createChallenge(
   c: AppContext,
   action: CaptchaAction,
@@ -114,6 +140,11 @@ export async function createChallenge(
 
   const ip = getClientIp(c);
   if (await rateLimited(c.env, `hc-create:${ip}`, cfg.createLimit, 60)) {
+    return { ok: false, error: "rate-limited" };
+  }
+
+  // The keyboard lane is the easiest one to script, so it can't be opened in bulk.
+  if (accessible && (await rateLimited(c.env, `hc-access:${ip}`, ACCESSIBLE_LIMIT, 600))) {
     return { ok: false, error: "rate-limited" };
   }
 
@@ -147,14 +178,25 @@ export async function createChallenge(
   // Abuse history raises the initial plan tier and the PoW price — it never
   // skips a game (risk tunes difficulty, not participation).
   const abuse = await escalationFor(c.env, ip);
-  const plan = planChallenge(cfg.mode, cfg);
+  // A silent pass rests on signals the client reports about itself, which a
+  // script can copy from a real browser. Fine for sign-in (accounts have their own
+  // failure limits), too cheap for mass sign-ups: those always get one game.
+  const mode =
+    cfg.mode === "invisible" && action === "register" && cfg.registerGame
+      ? "game-only"
+      : cfg.mode;
+  const plan = planChallenge(mode, cfg);
   const basePow = powDifficultyFrom(map);
   // The accessible lane trades the (strong) pointer-physics signal for keyboard
-  // timing alone, so lean a little harder on the economic gate there: a small
-  // fixed PoW bump raises a scripted abuser's cost on the weakest-signal lane,
-  // while a real screen-reader user only feels ~one extra fraction of a second.
+  // timing alone, and its answer is on screen as plain arrows, so it leans on the
+  // economic gate: 8x the work, solved in the background while the user plays.
+  // Price the work by how the request looks before anything is solved: missing
+  // browser headers, a hosting network. A normal browser scores 0 and pays base.
+  const suspicion = Math.min(3, Math.floor(scoreRequest(requestEnvFromContext(c)).score / 10));
   const powDifficulty =
-    basePow > 0 ? Math.min(26, basePow + abuse + (accessible ? 2 : 0)) : 0;
+    basePow > 0
+      ? Math.min(26, basePow + abuse + suspicion + (accessible ? ACCESSIBLE_POW : 0))
+      : 0;
 
   const ref = newOpaqueSecret("hc1");
   // Accessible path: ONE non-visual keyboard challenge (same PoW + single-use +
@@ -165,7 +207,7 @@ export async function createChallenge(
       // too little timing surface for a script to look human. Normal (4-5 keys).
       generateGame(["key-count"], "normal")
     : plan.gamesTotal > 0
-      ? generateGame(plan.gamesTotal === 1 ? finalPool(cfg.games) : cfg.games, plan.difficulty)
+      ? generateGame(plan.gamesTotal === 1 ? finalPool() : cfg.games, plan.difficulty)
       : null;
   // Accessible used to be the CHEAPER lane (one easy game) — a script could ask
   // for it to dodge the visual checks entirely. Invert it: an accessible auth
@@ -360,7 +402,7 @@ export async function submitChallenge(
     const evidence = input.evidence;
     if (evidence) {
       if (evidence.events.length > cfg.maxEvents) return fail(true, "event-flood", row.id);
-      const hard = hardFailure(evidence);
+      const hard = hardFailure(evidence, Date.now() - row.issuedAt.getTime());
       if (hard) {
         await claimChallengeStep(db, schema, row.id, row.version, { status: "locked", powDone });
         return fail(true, hard, row.id);
@@ -390,7 +432,7 @@ export async function submitChallenge(
     // one. (A fast silent submit is NOT suspicious — PoW is solved in tens of ms.)
     if (abuse > 0 || combined >= cfg.riskMedium) {
       const difficulty = combined >= cfg.riskHigh || abuse >= 2 ? "normal" : "easy";
-      const game = generateGame(finalPool(cfg.games), difficulty);
+      const game = generateGame(finalPool(), difficulty);
       const won = await claimChallengeStep(db, schema, row.id, row.version, {
         gamesTotal: 1,
         game,
@@ -426,7 +468,7 @@ export async function submitChallenge(
   if (evidence.events.length > cfg.maxEvents) {
     return fail(true, "event-flood", row.id);
   }
-  const hard = hardFailure(evidence);
+  const hard = hardFailure(evidence, Date.now() - game.issuedAtMs);
   if (hard) {
     await claimChallengeStep(db, schema, row.id, row.version, {
       status: "locked",
@@ -442,6 +484,10 @@ export async function submitChallenge(
     issueToSubmitMs: Date.now() - game.issuedAtMs,
     gameType: game.type,
   });
+  if (await isReplayedDrag(c, evidence)) {
+    behavior.score += REPLAY_RISK;
+    behavior.reasons.push("replayed-drag");
+  }
   const reqSig = scoreRequest(reqEnv);
   const risk = {
     score: behavior.score + reqSig.score + transportRisk.score + repRisk.score,
@@ -508,7 +554,7 @@ export async function submitChallenge(
       game.type === "key-count"
         ? ["key-count"]
         : row.gameIndex >= row.gamesTotal - 1
-          ? finalPool(cfg.games)
+          ? finalPool()
           : cfg.games;
     const next = generateGame(retryPool, game.difficulty, [game.type]);
     const won = await claimChallengeStep(db, schema, row.id, row.version, {
@@ -549,7 +595,7 @@ export async function submitChallenge(
       game.type === "key-count"
         ? ["key-count"]
         : nextIndex >= gamesTotal - 1
-          ? finalPool(cfg.games)
+          ? finalPool()
           : cfg.games;
     const next = generateGame(pool, game.difficulty, row.playedTypes as GameType[]);
     const won = await claimChallengeStep(db, schema, row.id, row.version, {

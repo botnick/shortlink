@@ -3,6 +3,7 @@ import { Link as RouterLink, useParams } from "react-router-dom";
 import { BackLink } from "@/components/BackLink";
 import { api } from "@/lib/api";
 import type { LinkDTO, ProjectDTO, ProjectListDTO } from "@shared/types";
+import { qrTarget } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { QrStudio } from "@/components/QrStudio";
 
@@ -67,7 +68,7 @@ export function QrPage() {
 
       {ready && link && (
         <QrStudio
-          url={link.shortUrl}
+          url={qrTarget(link.shortUrl)}
           downloadName={link.slug}
           project={project ?? undefined}
           linkId={link.id}

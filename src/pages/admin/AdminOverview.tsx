@@ -84,7 +84,7 @@ export function AdminOverview() {
             ) : data && data.timeseries.length > 0 ? (
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={data.timeseries} margin={{ left: -18, right: 8, top: 8 }}>
+                  <AreaChart data={data.timeseries} margin={{ left: 0, right: 8, top: 8 }}>
                     <defs>
                       <linearGradient id="ovFill" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor={BRAND} stopOpacity={0.3} />

@@ -17,6 +17,21 @@ export function isHttpUrl(v: string): boolean {
   }
 }
 
+/** ISO time → the value a datetime-local input shows, in the user's time zone. */
+export function toLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+/** Back to ISO. The input only holds minutes, so an untouched value returns the
+ *  saved time exactly instead of dropping its seconds. */
+export function fromLocalInput(value: string, saved?: string | null): string | null {
+  if (!value) return null;
+  if (saved && toLocalInput(saved) === value) return saved;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function parseUtm(url: string): Utm {
   try {
     const u = new URL(url);

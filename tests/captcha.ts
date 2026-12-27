@@ -592,6 +592,10 @@ function buildCorrectPlay(
 ): Play | null {
   const secret = g.secret as Record<string, unknown>;
   switch (type) {
+    case "motion-link": {
+      const { a, b } = secret as { a: ScenePoint; b: ScenePoint };
+      return { answer: {}, events: humanDrag(a, b), inputMode: "mouse" };
+    }
     case "tap-match": {
       const p = g.payload as { objects: { id: string; pos: ScenePoint }[] };
       const id = secret.correctId as string;
@@ -697,14 +701,10 @@ function buildCorrectPlay(
     }
     case "rotate": {
       const s = g.secret as { targetAngle: number };
-      // drag around the pivot → many move events
-      const events: CaptchaEvent[] = [{ t: "pointer-down", x: 70, y: 52, offsetMs: 200 }];
-      let t = 200;
-      for (let i = 1; i <= 12; i++) {
-        t += 25 + (i % 2) * 7;
-        events.push({ t: "pointer-move", x: 70 - i, y: 52 + i * 0.7, offsetMs: t });
-      }
-      events.push({ t: "pointer-up", x: 55, y: 60, offsetMs: t + 20 });
+      // drag that lets go on the target's side of the pivot
+      const c = (g.payload as { arrow: { pos: ScenePoint } }).arrow.pos;
+      const a = (s.targetAngle * Math.PI) / 180;
+      const events = humanDrag({ x: 70, y: 52 }, { x: c.x + Math.cos(a) * 24, y: c.y + Math.sin(a) * 24 });
       return {
         answer: { angle: s.targetAngle },
         events,

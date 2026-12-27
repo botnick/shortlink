@@ -7,6 +7,7 @@ import type { GameDifficulty, GameType } from "@shared/captcha";
 import { pick, sceneId } from "../rng";
 import type { GamePlugin, GeneratedGame } from "./types";
 import { dragTarget } from "./dragTarget";
+import { motionLink } from "./motionLink";
 import { slide } from "./slide";
 import { tapMatch } from "./tapMatch";
 import { rotate } from "./rotate";
@@ -16,6 +17,7 @@ import { pathTrace } from "./pathTrace";
 import { keyCount } from "./keyCount";
 
 export const GAME_PLUGINS: Record<GameType, GamePlugin> = {
+  "motion-link": motionLink,
   slide,
   "drag-target": dragTarget,
   "tap-match": tapMatch,
@@ -35,19 +37,14 @@ export interface GameInstance extends GeneratedGame {
 }
 
 /**
- * Single-action games (one tap / one keypress) carry almost no behavioral
- * signal — a scripted clean solve scores ~0 because there's no drag stream or
- * tap cadence to inspect. They're fine as a warm-up in a multi-game plan, but
- * must NEVER be the LAST game before a token is minted, or a script could mint
- * on a single one. `finalPool` strips them so the final/solo game always carries
- * enough interaction (a real drag, a 3-tap sort, an ordered trace) to score.
- * Falls back to a strong default if an admin somehow enabled only weak games.
+ * Every v3 game ships its own answer: the notch position, the dot's angle, the
+ * vertex count of the wanted shape. A script reads it from the JSON and passes
+ * every time (tests/captcha-attack.ts), so none of them may be the last puzzle
+ * before a token. They stay available as warm-ups when an admin asks for more
+ * than one game; the final slot is always the motion game.
  */
-const WEAK_FINAL_GAMES: readonly GameType[] = ["tap-match", "key-count"];
-
-export function finalPool(enabled: GameType[]): GameType[] {
-  const strong = enabled.filter((t) => !WEAK_FINAL_GAMES.includes(t));
-  return strong.length > 0 ? strong : ["sort-3", "drag-target"];
+export function finalPool(): GameType[] {
+  return ["motion-link"];
 }
 
 /**

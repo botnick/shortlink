@@ -28,6 +28,12 @@ export interface LinkVariant {
   weight: number;
 }
 
+/** What a QR code should encode: the short link, marked so a scan can be told
+ *  apart from a click. The marker never reaches the destination. */
+export function qrTarget(shortUrl: string): string {
+  return `${shortUrl}?qr=1`;
+}
+
 /** Variant id recorded for visitors who got the link's own `destination`. */
 export const MAIN_VARIANT = "main";
 
@@ -102,6 +108,7 @@ export interface ActivityItemDTO {
   os: string | null;
   deviceType: string | null;
   referrer: string | null;
+  source: string | null;
 }
 
 export interface ActivityDTO {
@@ -265,6 +272,7 @@ export interface BrandPageCopy {
 export interface BrandCopy {
   errors: {
     "not-found": BrandPageCopy;
+    scheduled: BrandPageCopy;
     expired: BrandPageCopy;
     disabled: BrandPageCopy;
     "rate-limited": BrandPageCopy;
@@ -331,6 +339,8 @@ export interface SettingsDTO {
   captchaTransportBind: boolean;
   /** Abuse reputation (recent per-IP/ASN failures) feeds the risk engine. */
   captchaReputation: boolean;
+  /** Invisible mode still asks for one game on sign-up. */
+  captchaRegisterGame: boolean;
   /** Cloudflare for SaaS — configured via /admin. The token is never returned;
    *  `cfConfigured` reflects whether a token + zone id are set. */
   cfZoneId: string;
