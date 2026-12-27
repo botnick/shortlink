@@ -132,7 +132,7 @@ Create an API key in the app, then shorten a URL with one request:
 curl -X POST https://go.yoursite.com/api/v1/links \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"destination": "https://example.com", "slug": "my-link"}'
+  -d '{"destination": "https://github.com/botnick/shortlink", "slug": "shortlink"}'
 ```
 
 The same key connects an AI agent to the built-in MCP server, which has 12 tools for creating, editing and analysing links. For Claude Code:
