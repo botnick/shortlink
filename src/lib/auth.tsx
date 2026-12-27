@@ -10,6 +10,12 @@ import {
 import type { UserDTO } from "@shared/types";
 import { api, setUnauthorizedHandler } from "./api";
 
+/** Handed back when the password was right but a code is still needed. */
+export interface TwoFactorTicket {
+  ticket: string;
+  userId: string;
+}
+
 interface AuthState {
   user: UserDTO | null;
   loading: boolean;
@@ -17,7 +23,9 @@ interface AuthState {
     email: string,
     password: string,
     extra?: Record<string, unknown>,
-  ) => Promise<void>;
+  ) => Promise<TwoFactorTicket | null>;
+  /** Finish sign-in after a second step or a passkey. */
+  setSignedIn: (user: UserDTO) => void;
   register: (
     email: string,
     password: string,
@@ -57,12 +65,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string, extra?: Record<string, unknown>) => {
-      const { user } = await api.post<{ user: UserDTO }>("/auth/login", {
+      const r = await api.post<{ user?: UserDTO; twoFactor?: TwoFactorTicket }>("/auth/login", {
         ...extra,
         email,
         password,
       });
-      setUser(user);
+      if (r.twoFactor) return r.twoFactor;
+      setUser(r.user ?? null);
+      return null;
     },
     [],
   );
@@ -90,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refresh }),
+    () => ({ user, loading, login, setSignedIn: setUser, register, logout, refresh }),
     [user, loading, login, register, logout, refresh],
   );
 

@@ -73,7 +73,7 @@ export function AdminOverview() {
         <Stat icon={<Users className="size-5" />} label="Members" value={data?.totals.users} loading={loading} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Clicks · last 7 days</CardTitle>
@@ -84,7 +84,7 @@ export function AdminOverview() {
             ) : data && data.timeseries.length > 0 ? (
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={data.timeseries} margin={{ left: -18, right: 8, top: 8 }}>
+                  <AreaChart data={data.timeseries} margin={{ left: 0, right: 8, top: 8 }}>
                     <defs>
                       <linearGradient id="ovFill" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor={BRAND} stopOpacity={0.3} />

@@ -131,7 +131,7 @@ function pick(html: string, patterns: RegExp[]): string {
  * and deliberately not a DNS-rebind defence (the platform's lack of
  * private-network egress is the real backstop). Returns the URL or null.
  */
-function publicFetchUrl(rawUrl: string): URL | null {
+export function publicFetchUrl(rawUrl: string): URL | null {
   let u: URL;
   try {
     u = new URL(rawUrl);

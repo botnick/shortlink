@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { DEFAULT_BRAND_COLOR } from "@shared/defaults";
 import { POOL_GAME_TYPES } from "@shared/captcha";
+import { WEBHOOK_EVENTS } from "@shared/types";
+import { publicFetchUrl } from "./social";
 
 const httpUrl = z
   .string()
@@ -155,6 +157,7 @@ export const settingsSchema = z
     captchaEnforce: z.boolean().optional(),
     captchaTransportBind: z.boolean().optional(),
     captchaReputation: z.boolean().optional(),
+    captchaRegisterGame: z.boolean().optional(),
     cfApiToken: z.string().trim().max(200).optional(),
     cfZoneId: z.string().trim().max(64).optional(),
     cfFallbackHost: z.string().trim().max(253).optional(),
@@ -163,6 +166,9 @@ export const settingsSchema = z
     clickLoggingMode: z.enum(["raw", "rollup"]).optional(),
     domainUnverifiedDays: z.number().int().min(0).max(3650).optional(),
     clicksRetentionDays: z.number().int().min(0).max(3650).optional(),
+    linkHealthEnabled: z.boolean().optional(),
+    webhooksEnabled: z.boolean().optional(),
+    maxWebhooksPerUser: z.number().int().min(1).max(20).optional(),
     exportMaxRows: z.number().int().min(0).max(1_000_000).optional(),
     ogTemplate: z
       .enum([
@@ -205,6 +211,7 @@ export const settingsSchema = z
         errors: z
           .object({
             "not-found": brandPageCopy.optional(),
+            scheduled: brandPageCopy.optional(),
             expired: brandPageCopy.optional(),
             disabled: brandPageCopy.optional(),
             "rate-limited": brandPageCopy.optional(),
@@ -248,6 +255,37 @@ export const settingsSchema = z
       .optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "No settings provided");
+
+const webhookEvents = z.array(z.enum(WEBHOOK_EVENTS)).min(1, "Pick at least one event").max(WEBHOOK_EVENTS.length);
+const webhookUrl = z.string().trim().max(2048).refine((u) => /^https:\/\//i.test(u) && publicFetchUrl(u) !== null, "Must be a public https:// address");
+export const webhookCreateSchema = z.object({ url: webhookUrl, events: webhookEvents });
+export const webhookUpdateSchema = z.object({
+  url: webhookUrl.optional(),
+  events: webhookEvents.optional(),
+  isActive: z.boolean().optional(),
+});
+
+const b64u = (max: number) => z.string().regex(/^[A-Za-z0-9_-]+$/).max(max);
+const ticket = z.string().max(200);
+const accountPassword = z.string().min(1).max(200);
+export const passwordOnlySchema = z.object({ password: accountPassword });
+export const totpCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") });
+export const twoFactorLoginSchema = z.object({ ticket, userId: z.string().uuid(), code: z.string().trim().min(6).max(20) });
+export const passkeyCreateSchema = z.object({
+  ticket,
+  name: z.string().trim().min(1).max(40),
+  clientDataJSON: b64u(4000),
+  authData: b64u(4000),
+  publicKey: b64u(2000),
+  alg: z.number().int(),
+});
+export const passkeyLoginSchema = z.object({
+  ticket,
+  id: b64u(1400),
+  clientDataJSON: b64u(4000),
+  authData: b64u(4000),
+  signature: b64u(2000),
+});
 
 export const apiKeyCreateSchema = z.object({
   name: z.string().trim().min(1, "Give the key a name").max(40),
@@ -398,6 +436,20 @@ const geoRulesField = z
     return arr.filter((r) => (seen.has(r.country) ? false : seen.add(r.country)));
   });
 
+// A/B split: up to 4 extra destinations. Whatever is left of 100% stays on the
+// link's own destination, so the weights may add up to at most 100.
+const variantsField = z
+  .array(
+    z.object({
+      id: z.string().regex(/^[a-z0-9]{1,12}$/).refine((v) => v !== "main", "Reserved id"),
+      url: httpUrl,
+      weight: z.number().int().min(1).max(100),
+    }),
+  )
+  .max(4)
+  .refine((a) => new Set(a.map((v) => v.id)).size === a.length, "Variant ids must be unique")
+  .refine((a) => a.reduce((n, v) => n + v.weight, 0) <= 100, "Traffic shares add up to more than 100%");
+
 // AI link assistant: just needs the destination to scrape + suggest from.
 export const assistLinkSchema = z.object({ destination: httpUrl });
 
@@ -407,6 +459,10 @@ export const createLinkSchema = z.object({
   androidUrl: deepLink.optional(),
   desktopUrl: deepLink.optional(),
   geoRules: geoRulesField.optional(),
+  variants: variantsField.optional(),
+  startsAt: isoDate.nullable().optional(),
+  maxClicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
+  fallbackUrl: deepLink.optional(),
   password: linkPassword.optional(),
   slug: slugField.optional(),
   domainId: linkDomainId.optional(),
@@ -425,6 +481,10 @@ export const updateLinkSchema = z.object({
   androidUrl: deepLink.optional(),
   desktopUrl: deepLink.optional(),
   geoRules: geoRulesField.optional(),
+  variants: variantsField.optional(),
+  startsAt: isoDate.nullable().optional(),
+  maxClicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
+  fallbackUrl: deepLink.optional(),
   password: linkPassword.optional(),
   qrConfig: qrConfigField.optional(),
   // Editable back-half + domain. The previous (domain, slug) is retired to an

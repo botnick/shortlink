@@ -16,6 +16,7 @@
  */
 import postgres from "postgres";
 import app from "../worker/index";
+import { solveMotion } from "./motion-solver";
 import { sha256Hex } from "../worker/lib/captcha/crypto";
 
 const DB_URL =
@@ -134,6 +135,10 @@ function solve(game: { type: string; prompt: string; payload: Record<string, unk
   });
   const p = game.payload;
   switch (game.type) {
+    case "motion-link": {
+      const [a, b] = solveMotion(p);
+      return { answer: {}, evidence: mk(drag(a, b, 220).events) };
+    }
     case "tap-match": {
       const objs = p.objects as Obj[];
       const want = promptShape(game.prompt);

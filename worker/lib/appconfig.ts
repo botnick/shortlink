@@ -4,7 +4,7 @@ import { getAllSettings, getPublicConfig } from "./settings";
 import { migrateBrandImages } from "./brandAsset";
 import type { AppConfigDTO } from "@shared/types";
 
-const KEY = "config:v10"; // v10: brand logo/OG migrated to R2 — logoUrl is now a short URL, not inline base64
+const KEY = "config:v11"; // v11: brandCopy.errors.scheduled; v10: brand logo/OG migrated to R2 — logoUrl is now a short URL, not inline base64
 
 // In-isolate memo so hot paths (e.g. building 20 short URLs in one list
 // response) don't pay a KV read each time. Tiny TTL keeps edits near-instant.

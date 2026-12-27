@@ -20,6 +20,58 @@ export interface GeoRule {
   url: string;
 }
 
+/** One extra A/B destination. `weight` is the percent of visitors it gets; the
+ *  link's own `destination` keeps whatever is left of 100. */
+export interface LinkVariant {
+  id: string;
+  url: string;
+  weight: number;
+}
+
+export const WEBHOOK_EVENTS = [
+  "link.created",
+  "link.updated",
+  "link.deleted",
+  "link.clicked",
+  "link.limit_reached",
+  "link.dead",
+  "link.recovered",
+] as const;
+/** `webhook.test` is only ever sent by the "Send test" button. */
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | "webhook.test";
+
+export interface WebhookDTO {
+  id: string;
+  url: string;
+  events: string[];
+  isActive: boolean;
+  failCount: number;
+  lastStatus: number | null;
+  createdAt: string;
+}
+
+export interface PasskeyDTO {
+  id: string;
+  name: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface SecurityDTO {
+  totpEnabled: boolean;
+  recoveryCodesLeft: number;
+  passkeys: PasskeyDTO[];
+}
+
+/** What a QR code should encode: the short link, marked so a scan can be told
+ *  apart from a click. The marker never reaches the destination. */
+export function qrTarget(shortUrl: string): string {
+  return `${shortUrl}?qr=1`;
+}
+
+/** Variant id recorded for visitors who got the link's own `destination`. */
+export const MAIN_VARIANT = "main";
+
 export interface LinkDTO {
   id: string;
   slug: string;
@@ -31,6 +83,17 @@ export interface LinkDTO {
   desktopUrl: string | null;
   /** Per-country redirect overrides (take precedence over OS routing). */
   geoRules: GeoRule[];
+  /** Extra A/B destinations; empty = no split test. */
+  variants: LinkVariant[];
+  /** ISO time the link opens, or null when it is open already. */
+  startsAt: string | null;
+  /** Total human clicks allowed, or null for unlimited. */
+  maxClicks: number | null;
+  /** Where visitors go after expiry or the click limit; null = the notice page. */
+  fallbackUrl: string | null;
+  /** Last dead-link check, or null when it hasn't been checked. `status` is the
+   *  HTTP code, 0 when nothing answered. */
+  health: { dead: boolean; status: number; checkedAt: string } | null;
   isActive: boolean;
   expiresAt: string | null;
   clickCount: number;
@@ -83,6 +146,7 @@ export interface ActivityItemDTO {
   os: string | null;
   deviceType: string | null;
   referrer: string | null;
+  source: string | null;
 }
 
 export interface ActivityDTO {
@@ -136,6 +200,10 @@ export interface StatsDTO {
   uniquesTracked?: boolean;
   windows: StatsWindows;
   bestDay: { day: string; count: number } | null;
+  /** Visits that came from a scanned QR code (part of totalClicks). */
+  qrScans: number;
+  /** Human visits per A/B variant id; empty when nothing was split. */
+  variants: NameCount[];
   directClicks: number;
   referrerClicks: number;
   /** Automated traffic (crawlers/monitors/CLIs) filtered out of the numbers above. */
@@ -242,6 +310,7 @@ export interface BrandPageCopy {
 export interface BrandCopy {
   errors: {
     "not-found": BrandPageCopy;
+    scheduled: BrandPageCopy;
     expired: BrandPageCopy;
     disabled: BrandPageCopy;
     "rate-limited": BrandPageCopy;
@@ -308,6 +377,8 @@ export interface SettingsDTO {
   captchaTransportBind: boolean;
   /** Abuse reputation (recent per-IP/ASN failures) feeds the risk engine. */
   captchaReputation: boolean;
+  /** Invisible mode still asks for one game on sign-up. */
+  captchaRegisterGame: boolean;
   /** Cloudflare for SaaS — configured via /admin. The token is never returned;
    *  `cfConfigured` reflects whether a token + zone id are set. */
   cfZoneId: string;
@@ -336,6 +407,10 @@ export interface SettingsDTO {
   clicksRetentionDays: number;
   /** Max rows one analytics CSV export returns (0 = export off). */
   exportMaxRows: number;
+  /** Hourly check that link destinations still answer. */
+  linkHealthEnabled: boolean;
+  webhooksEnabled: boolean;
+  maxWebhooksPerUser: number;
   /** Editable copy for the worker-served branded pages. */
   brandCopy: BrandCopy;
   /** Show a "you're leaving to …" interstitial before redirecting. */

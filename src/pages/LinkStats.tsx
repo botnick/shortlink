@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber, timeAgo } from "@/lib/format";
 import type { ActivityDTO, ActivityItemDTO, LinkDTO, NameCount, StatsDTO } from "@shared/types";
+import { MAIN_VARIANT } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { BackLink } from "@/components/BackLink";
 import {
@@ -255,7 +256,7 @@ export function LinkStats() {
 
       {tab === "overview" && (
         <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
               icon={<MousePointerClick className="size-4" />}
               label="Total clicks"
@@ -269,8 +270,15 @@ export function LinkStats() {
               loading={loading}
               unavailable={stats?.uniquesTracked === false}
             />
+            <StatCard
+              icon={<QrCode className="size-4" />}
+              label="QR scans"
+              value={stats?.qrScans}
+              loading={loading}
+            />
           </div>
 
+          {stats && link && <SplitResults stats={stats} link={link} />}
           {stats && <ClickCount stats={stats} />}
 
           <Card>
@@ -283,7 +291,7 @@ export function LinkStats() {
               ) : stats && stats.timeseries.length > 0 ? (
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={stats.timeseries} margin={{ left: -18, right: 8, top: 8 }}>
+                    <AreaChart data={stats.timeseries} margin={{ left: 0, right: 8, top: 8 }}>
                       <defs>
                         <linearGradient id="clicksFill" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor={BRAND} stopOpacity={0.3} />
@@ -427,6 +435,48 @@ function ClickCount({ stats }: { stats: StatsDTO }) {
             </div>
           ))}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Clicks per A/B destination. Shown while a test runs, and afterwards for as long
+ *  as the range still holds its clicks. */
+function SplitResults({ stats, link }: { stats: StatsDTO; link: LinkDTO }) {
+  if (link.variants.length === 0 && stats.variants.length === 0) return null;
+  const mainShare = 100 - link.variants.reduce((n, v) => n + v.weight, 0);
+  const rows = [
+    { id: MAIN_VARIANT, url: link.destination, weight: link.variants.length ? mainShare : null },
+    ...link.variants.map((v) => ({ id: v.id, url: v.url, weight: v.weight as number | null })),
+    ...stats.variants
+      .filter((s) => s.name !== MAIN_VARIANT && !link.variants.some((v) => v.id === s.name))
+      .map((s) => ({ id: s.name, url: "Removed destination", weight: null })),
+  ].map((r) => ({ ...r, clicks: stats.variants.find((s) => s.name === r.id)?.count ?? 0 }));
+  const total = rows.reduce((n, r) => n + r.clicks, 0);
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">A/B test</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        {rows.map((r) => {
+          const pct = total ? Math.round((r.clicks / total) * 100) : 0;
+          return (
+            <div key={r.id} className="relative overflow-hidden rounded">
+              <div className="absolute inset-y-0 left-0 bg-primary/10" style={{ width: `${pct}%` }} />
+              <div className="relative flex items-center gap-3 px-2 py-1.5 text-sm">
+                <span className="min-w-0 flex-1 truncate" title={r.url}>{r.url}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {pct}%{r.weight !== null && ` (set to ${r.weight}%)`}
+                </span>
+                <span className="w-12 shrink-0 text-right font-medium tabular-nums">{formatNumber(r.clicks)}</span>
+              </div>
+            </div>
+          );
+        })}
+        <p className="pt-1 text-xs text-muted-foreground">
+          This shows how the traffic was shared. Which page works better is measured on the pages themselves.
+        </p>
       </CardContent>
     </Card>
   );
@@ -594,6 +644,7 @@ function RecentActivity({ items }: { items: ActivityItemDTO[] | null }) {
                   )}
                   <span className="min-w-0 flex-1 truncate">
                     {[a.browser, a.os].filter(Boolean).join(" · ") || "Unknown device"}
+                    {a.source === "qr" && <span className="text-muted-foreground"> · QR scan</span>}
                     {refHost && (
                       <span className="text-muted-foreground"> · from {refHost}</span>
                     )}

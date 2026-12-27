@@ -11,8 +11,9 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  bigint,
 } from "drizzle-orm/pg-core";
-import type { GeoRule } from "@shared/types";
+import type { GeoRule, LinkVariant } from "@shared/types";
 
 // Sentinel used so a NULL domain (the default short host) participates in the
 // per-domain unique slug index — Postgres treats NULLs as distinct otherwise.
@@ -28,6 +29,14 @@ export const users = pgTable(
     passwordHash: text().notNull(),
     role: userRole().notNull().default("user"),
     isPrimary: boolean().notNull().default(false),
+    // Two-step sign-in: the shared secret, encrypted with a key that isn't in the
+    // database, and whether it has been confirmed with a first code.
+    totpSecret: text(),
+    totpEnabled: boolean().notNull().default(false),
+    // Last time step accepted, so a code can't be used twice.
+    totpLastStep: integer().notNull().default(0),
+    // HMACs of the unused recovery codes.
+    recoveryCodes: jsonb().$type<string[]>(),
     // Soft delete: set when the account is closed; the row (and everything in
     // it) is purged by cron once the hold window passes.
     deletedAt: timestamp({ withTimezone: true }),
@@ -88,6 +97,20 @@ export const links = pgTable(
     // Optional per-country redirect overrides ([{ country, url }]). When a
     // visitor's country matches, it wins over the per-OS targets and destination.
     geoRules: jsonb().$type<GeoRule[]>(),
+    // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
+    // remaining share; ids are stable so stats survive a reorder.
+    variants: jsonb().$type<LinkVariant[]>(),
+    // Opens at this time; before it, visitors get the "not open yet" page.
+    startsAt: timestamp({ withTimezone: true }),
+    // Total human clicks allowed, or null for unlimited (exact, via a DO).
+    maxClicks: integer(),
+    // Where visitors go once the link has expired or used up its clicks.
+    fallbackUrl: text(),
+    // Dead-link check (worker/lib/linkHealth.ts). healthStatus 0 = no answer.
+    healthCheckedAt: timestamp({ withTimezone: true }),
+    healthStatus: integer(),
+    healthFails: integer().notNull().default(0),
+    isDead: boolean().notNull().default(false),
     // Optional password gate (PBKDF2 hash). When set, the redirect serves a
     // password prompt instead of forwarding until the visitor unlocks it.
     passwordHash: text(),
@@ -186,6 +209,10 @@ export const clicks = pgTable(
     // Bot/automation traffic (curl, monitors, crawlers). Kept for auditing but
     // excluded from analytics; null on legacy rows = treated as human.
     isBot: boolean(),
+    // "qr" when the visit came from a scanned code, null for a plain click.
+    source: text(),
+    // A/B variant id that served this click; null when the link has no split.
+    variant: text(),
   },
   (t) => [
     index("clicks_link_created_idx").on(t.linkId, t.createdAt),
@@ -215,6 +242,8 @@ export const clickRollups = pgTable(
     os: text().notNull().default(""),
     deviceType: text().notNull().default(""),
     isBot: boolean().notNull().default(false),
+    source: text().notNull().default(""),
+    variant: text().notNull().default(""),
     count: integer().notNull().default(0),
   },
   (t) => [
@@ -227,6 +256,8 @@ export const clickRollups = pgTable(
       t.os,
       t.deviceType,
       t.isBot,
+      t.source,
+      t.variant,
     ),
     index("click_rollups_link_bucket_idx").on(t.linkId, t.bucket),
     index("click_rollups_bucket_idx").on(t.bucket),
@@ -299,6 +330,58 @@ export const apiKeys = pgTable(
     uniqueIndex("api_keys_hash_idx").on(t.keyHash),
     index("api_keys_user_idx").on(t.userId, t.createdAt),
   ],
+);
+
+// Outgoing webhooks. The signing secret is encrypted at rest.
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    url: text().notNull(),
+    secret: text().notNull(),
+    events: jsonb().$type<string[]>().notNull(),
+    isActive: boolean().notNull().default(true),
+    failCount: integer().notNull().default(0),
+    lastStatus: integer(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("webhooks_user_idx").on(t.userId, t.createdAt)],
+);
+
+// Failed deliveries waiting for another try. Successful ones are never stored.
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: text().primaryKey(),
+    webhookId: uuid()
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    payload: text().notNull(),
+    attempts: integer().notNull().default(1),
+    nextAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index("webhook_deliveries_next_idx").on(t.nextAt)],
+);
+
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    // The credential id the authenticator chose (base64url).
+    id: text().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    publicKey: text().notNull(),
+    alg: integer().notNull(),
+    counter: bigint({ mode: "number" }).notNull().default(0),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("passkeys_user_idx").on(t.userId, t.createdAt)],
 );
 
 // --- Human check v3 (interactive game CAPTCHA) --------------------------------

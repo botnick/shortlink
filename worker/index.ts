@@ -34,7 +34,14 @@ import { purgeHumanRecords } from "./lib/captcha/store";
 import { handleMcp } from "./mcp";
 import { getCachedPublicConfig, shortOrigin } from "./lib/appconfig";
 import { interstitialPage, linkErrorPage, passwordPage } from "./lib/brandPages";
-import { getCachedLink, putCachedLink, routeDestination } from "./lib/cache";
+import { getCachedLink, pickTarget, putCachedLink, splitBucket, type CachedLink } from "./lib/cache";
+import { clickAllowed } from "./lib/clickCap";
+import { qrTarget, type WebhookEvent } from "@shared/types";
+import { emit, retryWebhooks } from "./lib/webhooks";
+import { checkLinkHealth } from "./lib/linkHealth";
+import webhookRoutes from "./routes/webhooks";
+import securityRoutes from "./routes/security";
+import type { LinkErrorKind } from "@shared/brandPages";
 import { cachePayload } from "./lib/linkCache";
 import { buildShortUrl, findLinkRow, resolveScope } from "./lib/domainScope";
 import {
@@ -101,7 +108,9 @@ api.route("/assets", assetRoutes);
 api.route("/domains", domainRoutes);
 api.route("/projects", projectRoutes);
 api.route("/keys", keyRoutes);
+api.route("/account/security", securityRoutes);
 api.route("/account", accountRoutes);
+api.route("/webhooks", webhookRoutes);
 // Versioned aliases for the public API — same handlers, stable paths.
 api.route("/v1/links", linkRoutes);
 api.route("/v1/domains", domainRoutes);
@@ -186,35 +195,14 @@ app.post("/api/unlock/:slug", async (c) => {
     }
     const l = await findLinkRow(db, schema, scope.domainId, slug);
     if (!l) return linkErrorPage(c, "not-found");
-    if (!l.isActive) return linkErrorPage(c, "disabled");
-    if (l.expiresAt && l.expiresAt.getTime() <= Date.now()) {
-      return linkErrorPage(c, "expired");
-    }
+    // The live row, not the cache: a password change must apply at once.
+    const link = cachePayload(l);
+    const closed = await closedReason(c, link, "peek");
+    if (closed) return endOfLink(c, link, closed);
     if (l.passwordHash && !(await verifyPassword(password, l.passwordHash, c.env.SESSION_SECRET))) {
-      return passwordPage(c, slug, "Incorrect password. Try again.");
+      return passwordPage(c, slug, "Incorrect password. Try again.", passQuery(c));
     }
-    c.executionCtx.waitUntil(logClick(c, l.id));
-    const { os, deviceType } = parseUserAgent(c.req.header("user-agent") ?? null);
-    const target = routeDestination(
-      {
-        id: l.id,
-        destination: l.destination,
-        iosUrl: l.iosUrl,
-        androidUrl: l.androidUrl,
-        desktopUrl: l.desktopUrl,
-        geoRules: l.geoRules ?? null,
-        isActive: l.isActive,
-        hasPassword: true,
-        expiresAt: null,
-      },
-      getCountry(c),
-      os,
-      deviceType,
-    );
-    return new Response(null, {
-      status: 302,
-      headers: { Location: target, "Cache-Control": "private, no-store" },
-    });
+    return await forward(c, link);
   } finally {
     c.executionCtx.waitUntil(close());
   }
@@ -304,7 +292,7 @@ app.get("/qr/:file", async (c) => {
       scope.domainId ? scope.host : null,
       l.slug,
     );
-    return c.body(qrSvg(shortUrl, { fg, brand: corner, logo }), 200, {
+    return c.body(qrSvg(qrTarget(shortUrl), { fg, brand: corner, logo }), 200, {
       "content-type": "image/svg+xml; charset=utf-8",
       "cache-control": "public, max-age=86400",
     });
@@ -363,19 +351,12 @@ app.get("/:slug", async (c) => {
   }
 
   if (!cached) return linkErrorPage(c, "not-found");
-  if (!cached.isActive) return linkErrorPage(c, "disabled");
-  if (cached.expiresAt !== null && cached.expiresAt <= Date.now()) {
-    return linkErrorPage(c, "expired");
-  }
+  const closed = await closedReason(c, cached, "peek");
+  if (closed) return endOfLink(c, cached, closed);
 
   // Password-gated links: show the unlock prompt instead of forwarding. The
   // click is counted on a successful unlock (in /api/unlock), not here.
-  if (cached.hasPassword) return passwordPage(c, slug);
-
-  // Per-country + per-OS routing (country wins), resolved on the cached payload
-  // so it stays on the edge with no extra DB read.
-  const { os, deviceType } = parseUserAgent(c.req.header("user-agent") ?? null);
-  const target = routeDestination(cached, getCountry(c), os, deviceType);
+  if (cached.hasPassword) return passwordPage(c, slug, undefined, passQuery(c));
 
   // Optional link-safety interstitial: confirm before forwarding to an external
   // site. The toggle is read from the 30s-memoised public config (no per-redirect
@@ -384,30 +365,105 @@ app.get("/:slug", async (c) => {
   if (c.req.query("go") !== "1") {
     const cfg = await getCachedPublicConfig(c.env);
     if (cfg.safetyInterstitial) {
-      let host = target;
+      const { url } = await targetFor(c, cached);
+      let host = url;
       try {
-        host = new URL(target).hostname;
+        host = new URL(url).hostname;
       } catch {
         // non-URL destination → show it as-is
       }
-      return interstitialPage(c, slug, host);
+      return interstitialPage(c, slug, host, passQuery(c));
     }
   }
+  return forward(c, cached);
+});
 
-  // Log the click off the response path so the redirect stays instant.
-  c.executionCtx.waitUntil(logClick(c, cached.id));
+/** The QR marker, kept while a visitor passes the password or safety page. */
+const passQuery = (c: AppContext) => (c.req.query("qr") === "1" ? "qr=1" : "");
+
+/** Why a link can't be opened right now, or null when it can. */
+async function closedReason(
+  c: AppContext,
+  link: CachedLink,
+  op: "take" | "peek",
+): Promise<Extract<LinkErrorKind, "disabled" | "scheduled" | "expired"> | null> {
+  const now = Date.now();
+  if (!link.isActive) return "disabled";
+  if (link.startsAt && link.startsAt > now) return "scheduled";
+  if (link.expiresAt !== null && link.expiresAt <= now) return "expired";
+  if (link.maxClicks) {
+    // Bots are left out of every total, so they can't use up the limit either.
+    const by = isBotUA(c.req.header("user-agent") ?? null) ? "peek" : op;
+    const r = await clickAllowed(c.env, () => getDbHandle(c.env), link.id, link.maxClicks, by);
+    if (!r.allowed) return "expired";
+    if (r.last) tellOwner(c, link, "link.limit_reached", { maxClicks: link.maxClicks });
+  }
+  return null;
+}
+
+const redirectTo = (url: string) =>
   // 302 (not 301) + no-store: never let a browser/proxy cache the hop. This is
   // the deliberate opposite of the big shorteners' cacheable 301 — it guarantees
   // every click reaches us (so analytics are complete) and a destination edit
   // takes effect on the very next click instead of being frozen by a cache.
-  return new Response(null, {
+  new Response(null, {
     status: 302,
-    headers: {
-      Location: target,
-      "Cache-Control": "private, no-store",
-    },
+    headers: { Location: url, "Cache-Control": "private, no-store" },
   });
-});
+
+/** A finished link sends visitors to its fallback page if it has one. Those
+ *  visits aren't clicks on the link's destination, so they aren't counted. */
+function endOfLink(c: AppContext, link: CachedLink, kind: LinkErrorKind) {
+  if (kind === "expired" && link.fallbackUrl) return redirectTo(link.fallbackUrl);
+  return linkErrorPage(c, kind);
+}
+
+/** Fire a webhook about a visit, after the visitor has been answered. */
+function tellOwner(c: AppContext, link: CachedLink, type: WebhookEvent, data: Record<string, unknown>) {
+  if (!link.userId) return;
+  const url = new URL(c.req.url);
+  const slug = url.pathname.split("/").pop();
+  c.executionCtx.waitUntil(
+    emit(c.env, link.userId, type, {
+      linkId: link.id,
+      shortUrl: `https://${url.host}/${slug}`,
+      destination: link.destination,
+      ...data,
+    }),
+  );
+}
+
+/** Country rule > device link > A/B split > destination. */
+async function targetFor(c: AppContext, link: CachedLink) {
+  const { os, deviceType } = parseUserAgent(c.req.header("user-agent") ?? null);
+  let bucket = 0;
+  if (link.variants?.length) {
+    const visitor = await hashIp(getClientIp(c), c.env.SESSION_SECRET);
+    bucket = splitBucket(`${link.id}:${visitor ?? crypto.randomUUID()}`);
+  }
+  return pickTarget(link, getCountry(c), os, deviceType, bucket);
+}
+
+/** Take the click, log it off the response path, and redirect. */
+async function forward(c: AppContext, link: CachedLink): Promise<Response> {
+  if (link.maxClicks) {
+    const closed = await closedReason(c, link, "take");
+    if (closed) return endOfLink(c, link, closed);
+  }
+  const { url, variant } = await targetFor(c, link);
+  c.executionCtx.waitUntil(logClick(c, link.id, variant));
+  const ua = c.req.header("user-agent") ?? null;
+  if (!isBotUA(ua)) {
+    tellOwner(c, link, "link.clicked", {
+      country: getCountry(c),
+      device: parseUserAgent(ua).deviceType,
+      referrer: referrerDomain(getReferrer(c)) || null,
+      source: c.req.query("qr") === "1" ? "qr" : "link",
+      variant,
+    });
+  }
+  return redirectTo(url);
+}
 
 // --- SPA fallback for everything else ---------------------------------------
 app.all("*", (c) => serveAssets(c));
@@ -561,7 +617,7 @@ function referrerDomain(ref: string | null): string {
   }
 }
 
-async function logClick(c: AppContext, linkId: string): Promise<void> {
+async function logClick(c: AppContext, linkId: string, variant: string | null): Promise<void> {
   const { db, schema, close } = getDbHandle(c.env);
   const { clicks, links } = schema;
   try {
@@ -570,6 +626,7 @@ async function logClick(c: AppContext, linkId: string): Promise<void> {
     // Bot/automation traffic is recorded (for auditing) but kept out of the
     // denormalized counter so dashboards and analytics agree on human clicks.
     const isBot = isBotUA(ua);
+    const source = c.req.query("qr") === "1" ? "qr" : null;
 
     // Rollup mode (D1 only): hand the click to the per-link aggregator DO — no
     // per-click DB write — which flushes hourly counts to `click_rollups`.
@@ -588,6 +645,8 @@ async function logClick(c: AppContext, linkId: string): Promise<void> {
         os: os ?? "",
         device: deviceType ?? "",
         bot: isBot ? "1" : "0",
+        source: source ?? "",
+        variant: variant ?? "",
       });
       const stub = c.env.CLICK_AGG.get(c.env.CLICK_AGG.idFromName(linkId));
       await stub.fetch(`https://agg/record?${qs.toString()}`);
@@ -605,6 +664,8 @@ async function logClick(c: AppContext, linkId: string): Promise<void> {
         // Salted hash to count unique visitors — the raw IP is never stored.
         ipHash: await hashIp(getClientIp(c), c.env.SESSION_SECRET),
         isBot,
+        source,
+        variant,
       }),
       isBot
         ? Promise.resolve()
@@ -677,10 +738,14 @@ export { ClickAggregator } from "./durable/ClickAggregator";
 export default {
   fetch: app.fetch,
   async scheduled(
-    _event: ScheduledController,
+    event: ScheduledController,
     env: AppBindings,
     ctx: ExecutionContext,
   ): Promise<void> {
+    ctx.waitUntil(checkLinkHealth(env));
+    ctx.waitUntil(retryWebhooks(env));
+    // The trigger is hourly for the two jobs above; housekeeping stays once a day.
+    if (new Date(event.scheduledTime).getUTCHours() !== 3) return;
     ctx.waitUntil(cleanupUnverifiedDomains(env));
     ctx.waitUntil(purgeDeletedAccounts(env));
     ctx.waitUntil(purgeExpiredHumanRecords(env));

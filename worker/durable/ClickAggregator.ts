@@ -58,6 +58,8 @@ export class ClickAggregator {
         clip(p.get("os"), 40),
         clip(p.get("device"), 24),
         p.get("bot") === "1" ? "1" : "0",
+        p.get("source") === "qr" ? "qr" : "",
+        clip(p.get("variant"), 12),
       ].join(SEP);
 
     await this.storage.put("linkId", linkId);
@@ -80,17 +82,18 @@ export class ClickAggregator {
     let humanTotal = 0;
     const stmts: D1PreparedStatement[] = [];
     for (const [key, n] of tally) {
-      const [bucket, country, ref, browser, os, device, bot] = key.slice(PREFIX.length).split(SEP);
+      // Tallies written before source/variant existed have 7 fields.
+      const [bucket, country, ref, browser, os, device, bot, source = "", variant = ""] = key.slice(PREFIX.length).split(SEP);
       const isBot = bot === "1";
       if (!isBot) humanTotal += n;
       stmts.push(
         this.env.DB.prepare(
           `INSERT INTO click_rollups
-             (link_id, bucket, country, referrer_domain, browser, os, device_type, is_bot, count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(link_id, bucket, country, referrer_domain, browser, os, device_type, is_bot)
+             (link_id, bucket, country, referrer_domain, browser, os, device_type, is_bot, source, variant, count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(link_id, bucket, country, referrer_domain, browser, os, device_type, is_bot, source, variant)
            DO UPDATE SET count = count + excluded.count`,
-        ).bind(linkId, Number(bucket), country, ref, browser, os, device, isBot ? 1 : 0, n),
+        ).bind(linkId, Number(bucket), country, ref, browser, os, device, isBot ? 1 : 0, source, variant, n),
       );
     }
     if (humanTotal > 0) {

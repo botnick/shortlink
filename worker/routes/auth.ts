@@ -25,7 +25,14 @@ function sessionMeta(c: Ctx) {
   const ua = parseUserAgent(c.req.header("user-agent") ?? null);
   return { ...ua, country: getCountry(c) };
 }
-import { loginSchema, registerSchema } from "../lib/validators";
+import {
+  loginSchema,
+  passkeyLoginSchema,
+  registerSchema,
+  twoFactorLoginSchema,
+} from "../lib/validators";
+import { burnTicket, checkCeremony, fromB64u, issueTicket, ticketValid, verifyAssertion } from "../lib/passkeys";
+import { useSecondFactor } from "../lib/secondFactor";
 import type { UserDTO } from "@shared/types";
 
 export const AUTH_WINDOW_SEC = 15 * 60; // attempts counted per 15-minute window per IP
@@ -160,6 +167,7 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
       role: users.role,
       passwordHash: users.passwordHash,
       deletedAt: users.deletedAt,
+      totpEnabled: users.totpEnabled,
     })
     .from(users)
     .where(eq(users.email, email))
@@ -217,9 +225,98 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
     );
   }
 
+  if (user.totpEnabled) {
+    // The password was right, but no session yet: only a ticket for step two.
+    return c.json({
+      twoFactor: { ticket: await issueTicket(c.env, `2fa:${user.id}`), userId: user.id },
+    });
+  }
+
   const session = await createSession(db, c.var.schema, user.id, sessionMeta(c));
   await setSessionCookie(c, session.id, session.expiresAt);
   return c.json({ user: toUserDTO(user) });
+});
+
+// Step two: a code from the authenticator app, or one recovery code.
+auth.post("/login/2fa", zValidator("json", twoFactorLoginSchema), async (c) => {
+  const { db, schema } = c.var;
+  const { users } = schema;
+  if (await authThrottled(c, await getAllSettings(db, schema))) {
+    return c.json({ error: "Too many attempts — please try again later" }, 429);
+  }
+  const { ticket, userId, code } = c.req.valid("json");
+  const expired = () => c.json({ error: "Sign-in timed out — enter your password again" }, 401);
+  if (!(await ticketValid(c.env, `2fa:${userId}`, ticket))) return expired();
+  // A six-digit code is guessable without a cap; count tries per account so
+  // switching networks doesn't help.
+  const key = `2fafail:${userId}`;
+  if ((await counterGet(c.env, key)) >= PAIR_FAIL_LIMIT) {
+    return c.json({ error: "Too many attempts — please try again later" }, 429);
+  }
+  const [user] = await db
+    .select({ id: users.id, email: users.email, role: users.role, deletedAt: users.deletedAt, totpEnabled: users.totpEnabled })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!user || user.deletedAt || !user.totpEnabled) return expired();
+  if (!(await useSecondFactor(c, userId, code))) {
+    await counterBump(c.env, key, AUTH_WINDOW_SEC);
+    return c.json({ error: "That code isn’t right" }, 401);
+  }
+  if (!(await burnTicket(c.env, ticket))) return expired();
+  const session = await createSession(db, schema, user.id, sessionMeta(c));
+  await setSessionCookie(c, session.id, session.expiresAt);
+  return c.json({ user: toUserDTO(user) });
+});
+
+// Passkeys. No human check here: only the person's own unlocked device can
+// produce the signature.
+auth.post("/passkey/options", async (c) => {
+  if (await authThrottled(c, await getAllSettings(c.var.db, c.var.schema))) {
+    return c.json({ error: "Too many attempts — please try again later" }, 429);
+  }
+  return c.json({ ticket: await issueTicket(c.env, "passkey-login") });
+});
+
+auth.post("/passkey/login", zValidator("json", passkeyLoginSchema), async (c) => {
+  const { db, schema } = c.var;
+  const { passkeys, users } = schema;
+  const input = c.req.valid("json");
+  const no = () => c.json({ error: "That passkey didn’t work here" }, 401);
+  if (await authThrottled(c, await getAllSettings(db, schema))) {
+    return c.json({ error: "Too many attempts — please try again later" }, 429);
+  }
+  if (!(await ticketValid(c.env, "passkey-login", input.ticket))) return no();
+  const [row] = await db
+    .select({
+      publicKey: passkeys.publicKey, alg: passkeys.alg, counter: passkeys.counter,
+      id: users.id, email: users.email, role: users.role, deletedAt: users.deletedAt,
+    })
+    .from(passkeys)
+    .innerJoin(users, eq(passkeys.userId, users.id))
+    .where(eq(passkeys.id, input.id))
+    .limit(1);
+  if (!row || row.deletedAt) return no();
+  const authData = fromB64u(input.authData);
+  const clientDataJSON = fromB64u(input.clientDataJSON);
+  const parsed = await checkCeremony({
+    type: "webauthn.get", clientDataJSON, authData, ticket: input.ticket, origin: new URL(c.req.url).origin,
+  });
+  // User verification is what makes a passkey count as two factors on its own.
+  if (!parsed?.userVerified) return no();
+  const ok = await verifyAssertion({
+    spki: fromB64u(row.publicKey), alg: row.alg, authData, clientDataJSON, signature: fromB64u(input.signature),
+  }).catch(() => false);
+  if (!ok || !(await burnTicket(c.env, input.ticket))) return no();
+  // Hardware keys count up; going backwards means a copy. Synced passkeys stay at 0.
+  if (parsed.counter !== 0 && parsed.counter <= row.counter) return no();
+  await db
+    .update(passkeys)
+    .set({ counter: parsed.counter, lastUsedAt: new Date() })
+    .where(eq(passkeys.id, input.id));
+  const session = await createSession(db, schema, row.id, sessionMeta(c));
+  await setSessionCookie(c, session.id, session.expiresAt);
+  return c.json({ user: toUserDTO(row) });
 });
 
 auth.post("/logout", async (c) => {

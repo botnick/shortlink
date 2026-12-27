@@ -13,6 +13,7 @@ import type { SettingsPatch } from "./useSettingsData";
 /** The branded error/status pages, in the order shown in the admin form. */
 const BRAND_ERROR_KINDS: { key: keyof BrandCopy["errors"]; label: string; code: string }[] = [
   { key: "not-found", label: "Not found", code: "404" },
+  { key: "scheduled", label: "Not open yet", code: "404" },
   { key: "expired", label: "Expired", code: "410" },
   { key: "disabled", label: "Disabled", code: "410" },
   { key: "rate-limited", label: "Rate limited", code: "429" },

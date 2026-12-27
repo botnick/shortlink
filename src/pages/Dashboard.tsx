@@ -320,6 +320,14 @@ export function Dashboard() {
                     /{link.slug}
                   </a>
                   {!link.isActive && <Badge variant="muted">Inactive</Badge>}
+                  {link.health?.dead && (
+                    <Badge
+                      variant="destructive"
+                      title={link.health.status ? `The destination answered HTTP ${link.health.status}` : "The destination didn’t answer"}
+                    >
+                      Page not working
+                    </Badge>
+                  )}
                 </div>
                 <div className="truncate text-sm text-muted-foreground">
                   {link.destination}

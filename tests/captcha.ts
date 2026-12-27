@@ -564,6 +564,11 @@ async function main() {
     check("client canary tamper caught", det({ evidence: { signals: { clientCanary: true } } }) === "CLIENT_CANARY_SET");
     check("untampered client canary not flagged", det({ evidence: { signals: { clientCanary: false } } }) === null);
 
+    // A recording can't claim more time than really passed.
+    const long = { startedAtOffsetMs: 200, completedAtOffsetMs: 4000, viewport: { w: 1, h: 1, dpr: 1 }, inputMode: "mouse" as const, events: [{ t: "pointer-down" as const, x: 1, y: 1, offsetMs: 200 }] };
+    check("4 s of drag sent after 0.3 s rejected", hardFailure(long, 300) === "longer-than-real-time");
+    check("same drag after 4.2 s accepted", hardFailure(long, 4200) === null);
+
     // Honey refs: stateless HMAC-signed, distinct namespace, never a real token.
     const hr = await issueHoneyRef(ENV, "FAKE_BYPASS_PARAMETER_USED");
     check("honey ref format (hcH_)", isHoneyRef(hr) && !hr.startsWith("hc1_"));
@@ -592,6 +597,10 @@ function buildCorrectPlay(
 ): Play | null {
   const secret = g.secret as Record<string, unknown>;
   switch (type) {
+    case "motion-link": {
+      const { a, b } = secret as { a: ScenePoint; b: ScenePoint };
+      return { answer: {}, events: humanDrag(a, b), inputMode: "mouse" };
+    }
     case "tap-match": {
       const p = g.payload as { objects: { id: string; pos: ScenePoint }[] };
       const id = secret.correctId as string;
@@ -697,14 +706,10 @@ function buildCorrectPlay(
     }
     case "rotate": {
       const s = g.secret as { targetAngle: number };
-      // drag around the pivot → many move events
-      const events: CaptchaEvent[] = [{ t: "pointer-down", x: 70, y: 52, offsetMs: 200 }];
-      let t = 200;
-      for (let i = 1; i <= 12; i++) {
-        t += 25 + (i % 2) * 7;
-        events.push({ t: "pointer-move", x: 70 - i, y: 52 + i * 0.7, offsetMs: t });
-      }
-      events.push({ t: "pointer-up", x: 55, y: 60, offsetMs: t + 20 });
+      // drag that lets go on the target's side of the pivot
+      const c = (g.payload as { arrow: { pos: ScenePoint } }).arrow.pos;
+      const a = (s.targetAngle * Math.PI) / 180;
+      const events = humanDrag({ x: 70, y: 52 }, { x: c.x + Math.cos(a) * 24, y: c.y + Math.sin(a) * 24 });
       return {
         answer: { angle: s.targetAngle },
         events,

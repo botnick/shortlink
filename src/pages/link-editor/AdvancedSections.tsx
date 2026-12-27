@@ -1,4 +1,4 @@
-import { Check, Globe, Link2, Megaphone, Monitor, Plus, Share2, Smartphone, Trash2 } from "lucide-react";
+import { CalendarClock, Check, Globe, Link2, Megaphone, Monitor, Plus, Share2, Smartphone, Split, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isHttpUrl, UTM_KEYS } from "@/lib/linkForm";
 import type { PreviewMode } from "@shared/types";
@@ -29,6 +29,17 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
     setDesktopUrl,
     geoRules,
     setGeoRules,
+    destination,
+    variants,
+    setVariants,
+    startsAt,
+    setStartsAt,
+    expiresAt,
+    setExpiresAt,
+    maxClicks,
+    setMaxClicks,
+    fallbackUrl,
+    setFallbackUrl,
     previewMode,
     setPreviewMode,
     destMeta,
@@ -49,8 +60,19 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
     config,
   } = form;
 
+  const mainShare = 100 - variants.reduce((n, v) => n + (v.weight || 0), 0);
+  const limitCount = [startsAt, expiresAt, maxClicks].filter(Boolean).length;
+  const setVariant = (i: number, patch: Partial<(typeof variants)[number]>) =>
+    setVariants(variants.map((v, j) => (j === i ? { ...v, ...patch } : v)));
+  const addVariant = () => {
+    // An even split is what people expect from a new test.
+    const share = Math.floor(100 / (variants.length + 2));
+    const id = Math.random().toString(36).slice(2, 8).padEnd(6, "0");
+    setVariants([...variants, { id, url: "", weight: share }].map((v) => ({ ...v, weight: share })));
+  };
+
   return (
-    <div className="order-last space-y-4 lg:order-none lg:col-start-1 lg:row-start-2">
+    <div className="order-last min-w-0 space-y-4 lg:order-none lg:col-start-1 lg:row-start-2">
       {showAdvanced ? (
         <>
           {/* Campaign tracking (UTM) */}
@@ -269,6 +291,131 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
             </div>
           </Collapsible>
 
+          {/* A/B split */}
+          <Collapsible
+            icon={Split}
+            title="A/B test"
+            summary={
+              variants.length > 0
+                ? `${variants.length + 1} destinations share the traffic`
+                : "Split visitors between destinations and compare"
+            }
+            defaultOpen={variants.length > 0}
+          >
+            {variants.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-3 py-2 text-muted-foreground">
+                    {destination || "Your destination"}
+                  </span>
+                  <span
+                    className={cn(
+                      "w-20 shrink-0 text-right tabular-nums",
+                      mainShare < 0 ? "text-red-600" : "text-muted-foreground",
+                    )}
+                  >
+                    {mainShare}%
+                  </span>
+                  <span className="size-9 shrink-0" />
+                </div>
+                {variants.map((v, i) => {
+                  const badUrl = Boolean(v.url.trim() && !isHttpUrl(v.url));
+                  return (
+                    <div key={v.id}>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="url"
+                          value={v.url}
+                          onChange={(e) => setVariant(i, { url: e.target.value })}
+                          placeholder="https://example.com/other-page"
+                          className="h-9 min-w-0 flex-1"
+                          aria-label={`A/B destination ${i + 2}`}
+                          aria-invalid={badUrl}
+                        />
+                        <div className="relative w-20 shrink-0">
+                          <Input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={v.weight || ""}
+                            onChange={(e) => setVariant(i, { weight: Math.floor(Number(e.target.value)) })}
+                            className="h-9 pr-7 text-right tabular-nums"
+                            aria-label={`Share of visitors for destination ${i + 2}, percent`}
+                          />
+                          <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">
+                            %
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-9 shrink-0 text-muted-foreground"
+                          onClick={() => setVariants(variants.filter((_, j) => j !== i))}
+                          aria-label={`Remove destination ${i + 2}`}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                      {badUrl && (
+                        <p className="mt-1 text-[11px] text-red-600">Must be a valid http(s) URL.</p>
+                      )}
+                    </div>
+                  );
+                })}
+                {mainShare < 0 && (
+                  <p className="text-[11px] text-red-600">Shares add up to more than 100%.</p>
+                )}
+              </div>
+            )}
+            {variants.length < 4 && (
+              <Button type="button" variant="outline" size="sm" onClick={addVariant}>
+                <Plus className="size-4" /> Add destination
+              </Button>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              The same visitor keeps getting the same page, without a cookie. Visitors matched by a
+              country or device rule stay out of the test. Compare results on the link’s stats page.
+            </p>
+          </Collapsible>
+
+          {/* Schedule and limits */}
+          <Collapsible
+            icon={CalendarClock}
+            title="Schedule and limits"
+            summary={
+              limitCount > 0
+                ? [startsAt && "opening time", expiresAt && "expiry", maxClicks && "click limit"]
+                    .filter(Boolean)
+                    .join(", ") + " set"
+                : "Open later, expire, or stop after a number of clicks"
+            }
+            defaultOpen={limitCount > 0 || Boolean(fallbackUrl)}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="startsAt" className="text-xs">Opens</Label>
+                <Input id="startsAt" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="h-9" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="expiresAt" className="text-xs">Expires</Label>
+                <Input id="expiresAt" type="datetime-local" value={expiresAt} min={startsAt || undefined} onChange={(e) => setExpiresAt(e.target.value)} className="h-9" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="maxClicks" className="text-xs">Click limit</Label>
+                <Input id="maxClicks" type="number" min={1} step={1} placeholder="Unlimited" value={maxClicks} onChange={(e) => setMaxClicks(e.target.value)} className="h-9" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="fallbackUrl" className="text-xs">When it ends, send visitors to</Label>
+                <Input id="fallbackUrl" type="url" placeholder="“Link expired” page" value={fallbackUrl} onChange={(e) => setFallbackUrl(e.target.value)} className="h-9" aria-invalid={Boolean(fallbackUrl.trim() && !isHttpUrl(fallbackUrl))} />
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Times use your device’s time zone. The limit counts every human click since the link was
+              created.
+            </p>
+          </Collapsible>
+
           {/* Social preview */}
           <Collapsible
             icon={Share2}
@@ -418,7 +565,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
           onClick={() => setShowAdvanced(true)}
           className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed p-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
         >
-          <Plus className="size-4" /> Add UTM tracking, device routing & social card
+          <Plus className="size-4" /> Add UTM, routing, A/B test, schedule & social card
         </button>
       )}
     </div>

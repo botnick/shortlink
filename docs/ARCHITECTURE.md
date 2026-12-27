@@ -91,6 +91,14 @@ Key decisions:
 - **Graceful degradation:** if KV is over quota, the lookup falls back to the database; if the
   database is down too, the visitor gets a branded 404, never a 500.
 
+**Opening, limits and A/B.** Schedule, fallback and split all travel in the cached link, so they add no
+database read. A click limit does need one exact counter: those links, and only those, ask a Durable
+Object that hands out the remaining clicks one at a time. The A/B side is a hash of the link and the
+visitor's salted IP hash. Country and device rules are applied first and stay out of the test.
+
+**Hourly cron.** Dead-link checks and webhook retries run every hour; cleanup jobs run in the 03:00 UTC
+one. Together they stay below the free plan's 50 outgoing requests per run.
+
 ## Per-domain back-halves
 
 Slugs are unique **per domain** (a `coalesce(domain_id, sentinel), slug` unique index), so the
@@ -151,6 +159,12 @@ stats page also offers a client-side JSON summary download (no request).
   keys die, the email is tombstoned. A cron purges after the hold window, and the email stays
   unregistrable for an extra window (both admin-set). Account and API-key management are
   **session-only** on purpose — a stolen bearer key can't manage the account or escalate.
+
+Two-step sign-in and passkeys use WebCrypto only. The password step of a two-step account returns a
+short-lived signed ticket instead of a session; the code step redeems it once. Passkeys need user
+verification, so they stand in for both steps. They are tied to the host name: after changing
+`APP_URL`, people sign in with their password and add a new one. An admin's password reset also turns
+two-step sign-in off, which is the way back in after losing both the phone and the recovery codes.
 
 ## Human check (self-hosted CAPTCHA)
 

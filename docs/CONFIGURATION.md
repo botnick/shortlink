@@ -91,6 +91,9 @@ Open or closed (closed by default).
 | Email re-signup block (days) | 180 | Extra window the email stays unregistrable after purge. |
 | **Click history retention (days)** | **0 (forever)** | Purge raw click rows older than this to bound the DB. Per-link totals are always kept. |
 | **Analytics export row cap** | **10,000** | Max rows one CSV export returns (0 = disable export). The default fits the Workers free 10 ms-CPU budget; raise it only on a paid plan. |
+| Dead-link check | Off | Visits up to 15 destinations an hour, each about once a day, and marks a link after two failures in a row. Pages that only refuse robots (401, 403, 429…) are never marked. |
+| Webhooks | On | Lets members add [webhooks](WEBHOOKS.md). |
+| Max webhooks per member | 5 | 1–20. |
 
 ### Analytics & export
 Per-link and admin-wide click analytics, bot-filtered, with adaptive time buckets (hourly for the
@@ -106,6 +109,7 @@ API-keys-per-member quota.
 Mode (disabled / invisible / game-only / forced-game), which mini-games are in the pool, min/max
 games, proof-of-work difficulty, challenge + token TTLs, retry cap, risk thresholds, and the
 per-IP challenge/verify limits. See [human-check-v3.md](human-check-v3.md).
+**Always play one game on sign-up** (on by default) keeps Invisible mode silent for sign-in only.
 
 ### Custom domains (Cloudflare for SaaS)
 | Setting | Meaning |

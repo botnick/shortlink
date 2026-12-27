@@ -85,7 +85,9 @@ import { counterBump, counterGet, isRateLimited } from "../lib/ratelimit";
 import { aiSuggest } from "../lib/aiAssistant";
 import { requireAuth } from "../middleware/auth";
 import { computeStats, parseRange, rangeStart } from "./stats";
-import type { LinkDTO, LinkListDTO } from "@shared/types";
+import type { LinkDTO, LinkListDTO, LinkVariant } from "@shared/types";
+import { resetClickCap } from "../lib/clickCap";
+import { emit } from "../lib/webhooks";
 
 const route = new Hono<AppEnv>();
 route.use("*", requireAuth);
@@ -107,6 +109,13 @@ function toLinkDTO(
     androidUrl: row.androidUrl,
     desktopUrl: row.desktopUrl,
     geoRules: row.geoRules ?? [],
+    variants: row.variants ?? [],
+    startsAt: row.startsAt ? row.startsAt.toISOString() : null,
+    maxClicks: row.maxClicks,
+    fallbackUrl: row.fallbackUrl,
+    health: row.healthCheckedAt
+      ? { dead: row.isDead, status: row.healthStatus ?? 0, checkedAt: row.healthCheckedAt.toISOString() }
+      : null,
     isActive: row.isActive,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     clickCount: row.clickCount,
@@ -126,6 +135,15 @@ function toLinkDTO(
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+/** What a webhook says about a link. */
+const eventData = (l: LinkDTO) => ({
+  linkId: l.id,
+  shortUrl: l.shortUrl,
+  destination: l.destination,
+  isActive: l.isActive,
+  tags: l.tags,
+});
 
 /** id→hostname for the user's domains (a small set, ≤ the per-user cap). */
 async function userDomainHosts(
@@ -218,6 +236,22 @@ async function slugTaken(
     )
     .limit(1);
   return Boolean(alias[0]);
+}
+
+/** A/B and fallback URLs — they send visitors away like `destination` does, so
+ *  they go through the same blocklist. */
+function extraTargets(input: {
+  variants?: LinkVariant[];
+  fallbackUrl?: string | null;
+}): string[] {
+  return [...(input.variants ?? []).map((v) => v.url), ...(input.fallbackUrl ? [input.fallbackUrl] : [])];
+}
+
+function windowIsValid(
+  startsAt: string | Date | null | undefined,
+  expiresAt: string | Date | null | undefined,
+): boolean {
+  return !startsAt || !expiresAt || new Date(startsAt) < new Date(expiresAt);
 }
 
 function isUniqueViolation(e: unknown): boolean {
@@ -341,6 +375,12 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
   if (blockedDeep.some((u) => isBlockedDestination(u, blockedDomainsFrom(settings)))) {
     return c.json({ error: "A device-specific destination domain isn’t allowed" }, 400);
   }
+  if (extraTargets(input).some((u) => isBlockedDestination(u, blockedDomainsFrom(settings)))) {
+    return c.json({ error: "An A/B or fallback destination domain isn’t allowed" }, 400);
+  }
+  if (!windowIsValid(input.startsAt, input.expiresAt)) {
+    return c.json({ error: "The link has to open before it expires" }, 400);
+  }
   if (input.slug && extraReservedFrom(settings).includes(input.slug.toLowerCase())) {
     return c.json({ error: "That custom alias is reserved" }, 400);
   }
@@ -381,6 +421,10 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
           androidUrl: input.androidUrl ?? null,
           desktopUrl: input.desktopUrl ?? null,
           geoRules: input.geoRules ?? null,
+          variants: input.variants?.length ? input.variants : null,
+          startsAt: input.startsAt ? new Date(input.startsAt) : null,
+          maxClicks: input.maxClicks ?? null,
+          fallbackUrl: input.fallbackUrl ?? null,
           passwordHash,
           userId: user.id,
           projectId,
@@ -401,6 +445,7 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
       await db.update(links).set({ ogImage: og }).where(eq(links.id, row.id));
     }
     await putCachedLink(c.env.LINKS_KV, row.domainId, row.slug, cachePayload(row));
+    c.executionCtx.waitUntil(emit(c.env, user.id, "link.created", eventData(toLinkDTO(await shortOrigin(c.env), row, domainHost))));
     return row;
   };
 
@@ -708,6 +753,7 @@ route.get("/:id/activity", async (c) => {
       os: clicks.os,
       deviceType: clicks.deviceType,
       referrer: clicks.referrer,
+      source: clicks.source,
     })
     .from(clicks)
     .where(and(eq(clicks.linkId, link.id), sql`${clicks.isBot} is not true`))
@@ -742,6 +788,8 @@ route.get("/:id/clicks.csv", async (c) => {
       os: clicks.os,
       browser: clicks.browser,
       bot: clicks.isBot,
+      source: clicks.source,
+      variant: clicks.variant,
     })
     .from(clicks)
     .where(where)
@@ -749,7 +797,7 @@ route.get("/:id/clicks.csv", async (c) => {
     .limit(cap);
 
   const csv = toCsv(
-    ["time", "country", "referrer", "device", "os", "browser", "bot"],
+    ["time", "country", "referrer", "device", "os", "browser", "bot", "source", "variant"],
     rows.map((r) => [
       r.at.toISOString(),
       r.country,
@@ -758,6 +806,8 @@ route.get("/:id/clicks.csv", async (c) => {
       r.os,
       r.browser,
       r.bot ? "1" : "0",
+      r.source ?? "link",
+      r.variant ?? "",
     ]),
   );
   return c.body(csv, 200, {
@@ -873,8 +923,31 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
     }
   }
 
+  if (extraTargets(input).length > 0) {
+    settings ??= await getAllSettings(db, schema);
+    if (extraTargets(input).some((u) => isBlockedDestination(u, blockedDomainsFrom(settings!)))) {
+      return c.json({ error: "An A/B or fallback destination domain isn’t allowed" }, 400);
+    }
+  }
+  if (
+    !windowIsValid(
+      input.startsAt === undefined ? existing.startsAt : input.startsAt,
+      input.expiresAt === undefined ? existing.expiresAt : input.expiresAt,
+    )
+  ) {
+    return c.json({ error: "The link has to open before it expires" }, 400);
+  }
+
   const patch: Partial<typeof links.$inferInsert> = { updatedAt: new Date() };
-  if (input.destination !== undefined) patch.destination = input.destination;
+  if (input.variants !== undefined) patch.variants = input.variants.length ? input.variants : null;
+  if (input.startsAt !== undefined) patch.startsAt = input.startsAt ? new Date(input.startsAt) : null;
+  if (input.maxClicks !== undefined) patch.maxClicks = input.maxClicks;
+  if (input.fallbackUrl !== undefined) patch.fallbackUrl = input.fallbackUrl;
+  if (input.destination !== undefined && input.destination !== existing.destination) {
+    patch.destination = input.destination;
+    // What we knew was about the old page.
+    Object.assign(patch, { healthCheckedAt: null, healthStatus: null, healthFails: 0, isDead: false });
+  }
   if (input.iosUrl !== undefined) patch.iosUrl = input.iosUrl;
   if (input.androidUrl !== undefined) patch.androidUrl = input.androidUrl;
   if (input.desktopUrl !== undefined) patch.desktopUrl = input.desktopUrl;
@@ -947,6 +1020,11 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
     await deleteCachedLink(c.env.LINKS_KV, existing.domainId, existing.slug);
   }
 
+  // Clicks that happened while there was no limit weren't tallied by the counter.
+  if (existing.maxClicks === null && row.maxClicks !== null) {
+    await resetClickCap(c.env, row.id);
+  }
+
   // Warm every entry point (new back-half + retained aliases) with fresh data.
   await refreshLinkCache(c.env, db, schema, row);
   // Drop any cached destination preview so changes show on the next share.
@@ -955,7 +1033,9 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
     hostFor(db, schema, row.domainId),
     shortOrigin(c.env),
   ]);
-  return c.json({ link: toLinkDTO(base, row, host) });
+  const dto = toLinkDTO(base, row, host);
+  c.executionCtx.waitUntil(emit(c.env, user.id, "link.updated", eventData(dto)));
+  return c.json({ link: dto });
 });
 
 // DELETE
@@ -966,6 +1046,14 @@ route.delete("/:id", async (c) => {
   // Clear every entry point (live + aliases) before the cascade removes them.
   await purgeLinkCache(c.env, c.var.db, c.var.schema, existing);
   await c.var.db.delete(links).where(eq(links.id, existing.id));
+  const [host, base] = await Promise.all([
+    hostFor(c.var.db, c.var.schema, existing.domainId),
+    shortOrigin(c.env),
+  ]);
+  c.executionCtx.waitUntil(
+    emit(c.env, existing.userId, "link.deleted", eventData(toLinkDTO(base, existing, host))),
+  );
+  if (existing.maxClicks !== null) await resetClickCap(c.env, existing.id);
   if (existing.ogImage === "r2") {
     await c.env.LOGO_BUCKET.delete(`og/${existing.id}`).catch(() => {});
   }

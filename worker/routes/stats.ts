@@ -117,6 +117,8 @@ export async function computeStats(
     directRows,
     referrerRows,
     botClicks,
+    qrScans,
+    variants,
   ] = await Promise.all([
     db
       .select({ total: count(), unique: countDistinct(clicks.ipHash) })
@@ -159,6 +161,12 @@ export async function computeStats(
       .from(clicks)
       .where(botCond)
       .then((r) => Number(r[0]?.v ?? 0)),
+    db
+      .select({ v: count() })
+      .from(clicks)
+      .where(and(base, eq(clicks.source, "qr")))
+      .then((r) => Number(r[0]?.v ?? 0)),
+    topList(db, clicks, base, clicks.variant),
   ]);
 
   const b = best[0];
@@ -171,6 +179,8 @@ export async function computeStats(
     uniqueVisitors: Number(totals[0]?.unique ?? 0),
     windows: { last24h, last7d, last30d, allTime },
     bestDay: b ? { day: b.day, count: Number(b.value) } : null,
+    qrScans,
+    variants,
     directClicks: directRows,
     referrerClicks: referrerRows,
     botClicks,
@@ -329,6 +339,8 @@ async function computeStatsFromRollups(
     direct,
     referred,
     bot,
+    qrScans,
+    variants,
   ] = await Promise.all([
     db.select({ total }).from(r).where(base),
     db.select({ day: seriesExpr, value: total }).from(r).where(base).groupBy(seriesExpr).orderBy(seriesExpr),
@@ -345,6 +357,8 @@ async function computeStatsFromRollups(
     db.select({ v: total }).from(r).where(and(base, eq(r.referrerDomain, ""))).then((x) => Number(x[0]?.v ?? 0)),
     db.select({ v: total }).from(r).where(and(base, ne(r.referrerDomain, ""))).then((x) => Number(x[0]?.v ?? 0)),
     db.select({ v: total }).from(r).where(botCond).then((x) => Number(x[0]?.v ?? 0)),
+    db.select({ v: total }).from(r).where(and(base, eq(r.source, "qr"))).then((x) => Number(x[0]?.v ?? 0)),
+    topListRollup(db, r, base, r.variant),
   ]);
 
   const b = best[0];
@@ -357,6 +371,8 @@ async function computeStatsFromRollups(
     uniquesTracked: false,
     windows: { last24h, last7d, last30d, allTime },
     bestDay: b ? { day: b.day as string, count: Number(b.value) } : null,
+    qrScans,
+    variants,
     directClicks: direct,
     referrerClicks: referred,
     botClicks: bot,

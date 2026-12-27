@@ -6,7 +6,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { GeoRule } from "@shared/types";
+import type { GeoRule, LinkVariant } from "@shared/types";
 
 // Coalesce a NULL domain (the default short host) to '' so it participates in
 // the per-domain unique slug index — SQLite treats NULLs as distinct otherwise.
@@ -33,6 +33,14 @@ export const users = sqliteTable(
       .notNull()
       .default("user"),
     isPrimary: integer({ mode: "boolean" }).notNull().default(false),
+    // Two-step sign-in: the shared secret, encrypted with a key that isn't in the
+    // database, and whether it has been confirmed with a first code.
+    totpSecret: text(),
+    totpEnabled: integer({ mode: "boolean" }).notNull().default(false),
+    // Last time step accepted, so a code can't be used twice.
+    totpLastStep: integer().notNull().default(0),
+    // HMACs of the unused recovery codes.
+    recoveryCodes: text({ mode: "json" }).$type<string[]>(),
     // Soft delete: purged by cron once the hold window passes.
     deletedAt: integer({ mode: "timestamp" }),
     createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
@@ -89,6 +97,20 @@ export const links = sqliteTable(
     // Optional per-country redirect overrides ([{ country, url }]). When a
     // visitor's country matches, it wins over the per-OS targets and destination.
     geoRules: text({ mode: "json" }).$type<GeoRule[]>(),
+    // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
+    // remaining share; ids are stable so stats survive a reorder.
+    variants: text({ mode: "json" }).$type<LinkVariant[]>(),
+    // Opens at this time; before it, visitors get the "not open yet" page.
+    startsAt: integer({ mode: "timestamp" }),
+    // Total human clicks allowed, or null for unlimited (exact, via a DO).
+    maxClicks: integer(),
+    // Where visitors go once the link has expired or used up its clicks.
+    fallbackUrl: text(),
+    // Dead-link check (worker/lib/linkHealth.ts). healthStatus 0 = no answer.
+    healthCheckedAt: integer({ mode: "timestamp" }),
+    healthStatus: integer(),
+    healthFails: integer().notNull().default(0),
+    isDead: integer({ mode: "boolean" }).notNull().default(false),
     // Optional password gate (PBKDF2 hash). When set, the redirect serves a
     // password prompt instead of forwarding until the visitor unlocks it.
     passwordHash: text(),
@@ -172,6 +194,10 @@ export const clicks = sqliteTable(
     ipHash: text(),
     // Bot/automation traffic — kept for auditing, excluded from analytics.
     isBot: integer({ mode: "boolean" }),
+    // "qr" when the visit came from a scanned code, null for a plain click.
+    source: text(),
+    // A/B variant id that served this click; null when the link has no split.
+    variant: text(),
   },
   (t) => [
     index("clicks_link_created_idx").on(t.linkId, t.createdAt),
@@ -197,6 +223,8 @@ export const clickRollups = sqliteTable(
     os: text().notNull().default(""),
     deviceType: text().notNull().default(""),
     isBot: integer({ mode: "boolean" }).notNull().default(false),
+    source: text().notNull().default(""),
+    variant: text().notNull().default(""),
     count: integer().notNull().default(0),
   },
   (t) => [
@@ -209,6 +237,8 @@ export const clickRollups = sqliteTable(
       t.os,
       t.deviceType,
       t.isBot,
+      t.source,
+      t.variant,
     ),
     index("click_rollups_link_bucket_idx").on(t.linkId, t.bucket),
     index("click_rollups_bucket_idx").on(t.bucket),
@@ -256,6 +286,58 @@ export const apiKeys = sqliteTable(
     uniqueIndex("api_keys_hash_idx").on(t.keyHash),
     index("api_keys_user_idx").on(t.userId, t.createdAt),
   ],
+);
+
+// Outgoing webhooks. The signing secret is encrypted at rest.
+export const webhooks = sqliteTable(
+  "webhooks",
+  {
+    id: text().primaryKey().$defaultFn(uuid),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    url: text().notNull(),
+    secret: text().notNull(),
+    events: text({ mode: "json" }).$type<string[]>().notNull(),
+    isActive: integer({ mode: "boolean" }).notNull().default(true),
+    failCount: integer().notNull().default(0),
+    lastStatus: integer(),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [index("webhooks_user_idx").on(t.userId, t.createdAt)],
+);
+
+// Failed deliveries waiting for another try. Successful ones are never stored.
+export const webhookDeliveries = sqliteTable(
+  "webhook_deliveries",
+  {
+    id: text().primaryKey(),
+    webhookId: text()
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    payload: text().notNull(),
+    attempts: integer().notNull().default(1),
+    nextAt: integer({ mode: "timestamp" }).notNull(),
+  },
+  (t) => [index("webhook_deliveries_next_idx").on(t.nextAt)],
+);
+
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    // The credential id the authenticator chose (base64url).
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    publicKey: text().notNull(),
+    alg: integer().notNull(),
+    counter: integer().notNull().default(0),
+    lastUsedAt: integer({ mode: "timestamp" }),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [index("passkeys_user_idx").on(t.userId, t.createdAt)],
 );
 
 // Human check v3 — see schema.ts for the full commentary. Mirror, same names.

@@ -64,6 +64,26 @@ const GEO_RULES = {
   },
 };
 
+const LIMITS = {
+  variants: {
+    type: "array",
+    description:
+      "A/B split: up to 4 extra destinations with their percent of traffic (weights total at most 100; `destination` keeps the rest). Each visitor always gets the same one. Replaces the whole set; [] ends the test.",
+    items: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Short stable id, 1–12 lowercase letters/digits; stats are grouped by it" },
+        url: { type: "string" },
+        weight: { type: "integer", minimum: 1, maximum: 100 },
+      },
+      required: ["id", "url", "weight"],
+    },
+  },
+  startsAt: { type: ["string", "null"], description: "ISO 8601 time the link opens; null = open now" },
+  maxClicks: { type: ["integer", "null"], description: "Stop after this many human clicks in total; null = unlimited" },
+  fallbackUrl: { type: ["string", "null"], description: "Where visitors go after expiry or the click limit" },
+};
+
 interface ToolDef {
   name: string;
   title: string;
@@ -118,6 +138,7 @@ const TOOLS: ToolDef[] = [
         androidUrl: { type: "string", description: "Android visitors go here instead" },
         desktopUrl: { type: "string", description: "Desktop visitors go here instead" },
         geoRules: GEO_RULES,
+        ...LIMITS,
         projectId: { type: "string", description: "Project to file the link under (see list_projects)" },
       },
       required: ["destination"],
@@ -175,6 +196,7 @@ const TOOLS: ToolDef[] = [
         androidUrl: { type: ["string", "null"] },
         desktopUrl: { type: ["string", "null"] },
         geoRules: GEO_RULES,
+        ...LIMITS,
         projectId: { type: "string" },
       },
       required: ["link"],
@@ -331,6 +353,10 @@ function compactLink(l: LinkDTO): Record<string, unknown> {
     androidUrl: l.androidUrl,
     desktopUrl: l.desktopUrl,
     geoRules: l.geoRules,
+    variants: l.variants,
+    startsAt: l.startsAt,
+    maxClicks: l.maxClicks,
+    fallbackUrl: l.fallbackUrl,
     projectId: l.projectId,
     createdAt: l.createdAt,
     ...(qrOrigin
@@ -489,6 +515,10 @@ async function executeTool(
         "androidUrl",
         "desktopUrl",
         "geoRules",
+        "variants",
+        "startsAt",
+        "maxClicks",
+        "fallbackUrl",
         "projectId",
       ]) {
         if (args[k] !== undefined) body[k] = args[k];
@@ -530,6 +560,10 @@ async function executeTool(
         "androidUrl",
         "desktopUrl",
         "geoRules",
+        "variants",
+        "startsAt",
+        "maxClicks",
+        "fallbackUrl",
         "projectId",
       ]) {
         if (args[k] !== undefined) body[k] = args[k];

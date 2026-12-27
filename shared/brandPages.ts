@@ -96,6 +96,8 @@ export function passwordPageHtml(
   copy: BrandCopy,
   slug: string,
   error?: string,
+  /** Extra query to keep on the way through (e.g. "qr=1"). */
+  query = "",
 ): string {
   const c = copy.password;
   const err = error ? `<p class="err">${htmlEsc(error)}</p>` : "";
@@ -104,16 +106,17 @@ export function passwordPageHtml(
     heading: c.heading,
     sub: c.sub,
     support: copy.support,
-    body: `<form method="POST" action="/api/unlock/${htmlEsc(slug)}"><label for="p">${htmlEsc(c.label)}</label><input id="p" type="password" name="password" placeholder="${htmlEsc(c.label)}" autofocus required autocomplete="off">${err}<button type="submit">${htmlEsc(c.button)}</button></form>`,
+    body: `<form method="POST" action="/api/unlock/${htmlEsc(slug)}${query ? `?${htmlEsc(query)}` : ""}"><label for="p">${htmlEsc(c.label)}</label><input id="p" type="password" name="password" placeholder="${htmlEsc(c.label)}" autofocus required autocomplete="off">${err}<button type="submit">${htmlEsc(c.button)}</button></form>`,
   });
 }
 
-export type LinkErrorKind = "not-found" | "expired" | "disabled" | "rate-limited" | "error";
+export type LinkErrorKind = "not-found" | "scheduled" | "expired" | "disabled" | "rate-limited" | "error";
 
 /** Structural HTTP code + status per kind — the editable headings/subs come from
  *  BrandCopy.errors, not from here. */
 export const LINK_ERRORS: Record<LinkErrorKind, { code: string; status: 404 | 410 | 429 | 500 }> = {
   "not-found": { code: "404", status: 404 },
+  scheduled: { code: "404", status: 404 },
   expired: { code: "410", status: 410 },
   disabled: { code: "410", status: 410 },
   "rate-limited": { code: "429", status: 429 },
@@ -141,6 +144,7 @@ export function interstitialHtml(
   copy: BrandCopy,
   slug: string,
   destHost: string,
+  query = "",
 ): string {
   const c = copy.interstitial;
   return renderShell(cfg, {
@@ -148,6 +152,6 @@ export function interstitialHtml(
     heading: c.heading,
     sub: c.sub,
     support: copy.support,
-    body: `<p class="dest">${htmlEsc(c.leaving)}<strong>${htmlEsc(destHost)}</strong></p><a class="btn" href="/${htmlEsc(slug)}?go=1" rel="noreferrer noopener">${htmlEsc(c.continue)}</a>`,
+    body: `<p class="dest">${htmlEsc(c.leaving)}<strong>${htmlEsc(destHost)}</strong></p><a class="btn" href="/${htmlEsc(slug)}?go=1${query ? `&amp;${htmlEsc(query)}` : ""}" rel="noreferrer noopener">${htmlEsc(c.continue)}</a>`,
   });
 }

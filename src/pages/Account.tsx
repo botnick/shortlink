@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth";
 import type { SessionDTO, SessionListDTO } from "@shared/types";
 import { formatDate, timeAgo } from "@/lib/format";
 import { Hint } from "@/components/ui/tooltip";
+import { SecurityCard } from "@/components/SecurityCard";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -250,6 +251,8 @@ export function Account() {
           )}
         </CardContent>
       </Card>
+
+      {info && <SecurityCard email={info.email} />}
 
       {/* Change password */}
       <Card>

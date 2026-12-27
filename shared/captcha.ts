@@ -14,6 +14,7 @@ export type VerificationMode =
 
 /** The visual games an admin can put in the rotation pool. */
 export const POOL_GAME_TYPES = [
+  "motion-link",
   "slide",
   "drag-target",
   "tap-match",
@@ -80,6 +81,18 @@ export interface SceneObject {
 
 // --- Per-game public payloads (rendering data only; no answers) ---------------
 
+/** TV static in which two patches of texture drift. Pure noise in any single
+ *  frame; nothing here locates the patches. */
+export interface MotionLinkPayload {
+  game: "motion-link";
+  w: number;
+  h: number;
+  /** Number of frames. */
+  count: number;
+  /** base64; each frame is ceil(w*h/8) bytes, one bit per cell, LSB first. */
+  frames: string;
+}
+
 export interface DragTargetPayload {
   game: "drag-target";
   objects: SceneObject[]; // one subject + decoys, all draggable
@@ -141,6 +154,7 @@ export interface KeyCountPayload {
 }
 
 export type GamePublicPayload =
+  | MotionLinkPayload
   | DragTargetPayload
   | SlidePayload
   | TapMatchPayload

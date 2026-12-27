@@ -25,9 +25,10 @@ export async function passwordPage(
   c: AppContext,
   slug: string,
   error?: string,
+  query = "",
 ): Promise<Response> {
   const cfg = await getCachedPublicConfig(c.env);
-  return c.html(passwordPageHtml(cfg, cfg.brandCopy, slug, error), error ? 401 : 200, {
+  return c.html(passwordPageHtml(cfg, cfg.brandCopy, slug, error, query), error ? 401 : 200, {
     "cache-control": "private, no-store",
   });
 }
@@ -45,9 +46,10 @@ export async function interstitialPage(
   c: AppContext,
   slug: string,
   destHost: string,
+  query = "",
 ): Promise<Response> {
   const cfg = await getCachedPublicConfig(c.env);
-  return c.html(interstitialHtml(cfg, cfg.brandCopy, slug, destHost), 200, {
+  return c.html(interstitialHtml(cfg, cfg.brandCopy, slug, destHost, query), 200, {
     "cache-control": "private, no-store",
   });
 }

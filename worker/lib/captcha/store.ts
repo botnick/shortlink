@@ -43,6 +43,14 @@ export interface ChallengeRecord {
   expiresAt: Date;
 }
 
+/** Frames are only for drawing; the answer lives in `secret`. Keeping ~13 KB of
+ *  static per challenge out of the row keeps D1 small and quick. */
+function storable(game: GameInstance | null): Record<string, unknown> | null {
+  if (!game) return null;
+  if (game.payload.game !== "motion-link") return game as unknown as Record<string, unknown>;
+  return { ...game, payload: { ...game.payload, frames: "" } };
+}
+
 interface NewChallenge {
   refHash: string;
   action: string;
@@ -74,7 +82,7 @@ export async function insertChallenge(
       mode: data.mode,
       gamesTotal: data.gamesTotal,
       powDifficulty: data.powDifficulty,
-      game: data.game as Record<string, unknown> | null,
+      game: storable(data.game),
       playedTypes: data.playedTypes,
       expiresAt: data.expiresAt,
     })
@@ -145,9 +153,7 @@ export async function claimChallengeStep(
     .update(humanChallenges)
     .set({
       ...set,
-      game: (set.game === undefined
-        ? undefined
-        : (set.game as Record<string, unknown> | null)),
+      game: set.game === undefined ? undefined : storable(set.game),
       version: sql`${humanChallenges.version} + 1`,
     })
     .where(

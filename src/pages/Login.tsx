@@ -1,10 +1,12 @@
 import { lazy, Suspense, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Fingerprint, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "@/lib/auth";
+import { useAuth, type TwoFactorTicket } from "@/lib/auth";
 import { useConfig } from "@/lib/config";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { passkeysSupported, signInWithPasskey, wasCancelled } from "@/lib/passkey";
+import type { UserDTO } from "@shared/types";
 import type { HumanPayload } from "@/components/HumanCheck";
 // Lazy: keep the whole captcha (8 games + 11 themes + recorder + PoW) out of the
 // login critical-path bundle; it streams in while the user reads the form.
@@ -24,7 +26,9 @@ import {
 import { Logo } from "@/components/Logo";
 
 export function Login() {
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, setSignedIn } = useAuth();
+  const [second, setSecond] = useState<TwoFactorTicket | null>(null);
+  const [code, setCode] = useState("");
   const { config } = useConfig();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -46,7 +50,12 @@ export function Login() {
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      await login(email, password, { ...(human ?? {}), website });
+      const next = await login(email, password, { ...(human ?? {}), website });
+      if (next) {
+        setCode("");
+        setSecond(next);
+        return;
+      }
       toast.success("Welcome back");
       navigate("/dashboard");
     } catch (err) {
@@ -65,6 +74,73 @@ export function Login() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function startOver() {
+    setSecond(null);
+    setHuman(null);
+    setHcNonce((n) => n + 1); // the check was used up by the password step
+  }
+
+  async function onCode(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const { user: u } = await api.post<{ user: UserDTO }>("/auth/login/2fa", { ...second, code });
+      setSignedIn(u);
+      navigate("/dashboard");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Sign in failed");
+      if (err instanceof ApiError && /password again/.test(err.message)) startOver();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function onPasskey() {
+    setSubmitting(true);
+    try {
+      setSignedIn(await signInWithPasskey());
+      navigate("/dashboard");
+    } catch (err) {
+      if (!wasCancelled(err)) toast.error(err instanceof ApiError ? err.message : "Sign in failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (second) {
+    return (
+      <div className="mx-auto max-w-sm py-8">
+        <div className="mb-6 flex justify-center">
+          <Logo />
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="display text-2xl">Enter your code</CardTitle>
+            <CardDescription>
+              Open your authenticator app, or use one of your recovery codes.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={onCode} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="code">Code</Label>
+                <Input id="code" autoFocus required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} />
+              </div>
+              <Button type="submit" className="w-full" disabled={submitting || code.trim().length < 6}>
+                {submitting && <Loader2 className="animate-spin" />}
+                Sign in
+              </Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={startOver}>
+                Use a different account
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -124,6 +200,11 @@ export function Login() {
               Sign in
             </Button>
           </form>
+          {passkeysSupported() && (
+            <Button variant="outline" className="mt-3 w-full" disabled={submitting} onClick={onPasskey}>
+              <Fingerprint /> Sign in with a passkey
+            </Button>
+          )}
         </CardContent>
       </Card>
       <p className="mt-4 text-center text-sm text-muted-foreground">

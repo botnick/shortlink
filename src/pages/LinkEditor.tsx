@@ -127,9 +127,9 @@ export function LinkEditor() {
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         {/* ---- Core form (destination + short link) ---- */}
-        <div className="space-y-4 lg:col-start-1 lg:row-start-1">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           {/* Destination (hero) */}
           <section className="space-y-3 rounded-2xl border bg-card p-5">
             <Label htmlFor="destination" className="text-sm font-medium">
@@ -176,8 +176,8 @@ export function LinkEditor() {
                   </>
                 )}
               </Label>
-              <div className="flex items-stretch gap-2">
-                <div className="flex h-9 min-w-0 flex-1 items-center overflow-hidden rounded-md border border-input bg-transparent text-sm focus-within:ring-2 focus-within:ring-ring">
+              <div className="flex flex-wrap items-stretch gap-2">
+                <div className="flex h-11 min-w-0 basis-full items-center sm:h-9 sm:flex-1 sm:basis-0 overflow-hidden rounded-md border border-input bg-transparent text-sm focus-within:ring-2 focus-within:ring-ring">
                   {domains.length > 0 ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -205,7 +205,7 @@ export function LinkEditor() {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   ) : (
-                    <span className="shrink-0 whitespace-nowrap pl-3 text-muted-foreground">
+                    <span className="max-w-[60%] shrink-0 truncate pl-3 text-muted-foreground">
                       {shortHost}
                     </span>
                   )}
@@ -224,7 +224,7 @@ export function LinkEditor() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="shrink-0 gap-1.5"
+                  className="min-h-11 flex-1 gap-1.5 sm:min-h-9 sm:flex-none"
                   onClick={() => void aiAssist()}
                   disabled={aiLoading || !hasSlugSource}
                   title="Suggest a slug + social card from the destination page"
@@ -238,7 +238,7 @@ export function LinkEditor() {
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="outline" className="shrink-0 gap-1.5">
+                    <Button type="button" variant="outline" className="min-h-11 flex-1 gap-1.5 sm:min-h-9 sm:flex-none">
                       <Sparkles className="size-4" /> Optimize
                       <ChevronDown className="size-3.5 opacity-60" />
                     </Button>
