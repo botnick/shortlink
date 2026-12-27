@@ -1,0 +1,33 @@
+# GitHub Pages: index.html is the landing page; the .md guides are rendered with
+# _layouts/default.html. Descriptions feed the search and share previews.
+title: Shortlink
+description: Open-source, self-hosted URL shortener on Cloudflare Workers.
+url: https://botnick.github.io
+baseurl: /shortlink
+repository: botnick/shortlink
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+  - jekyll-relative-links
+  - jekyll-sitemap
+relative_links:
+  enabled: true
+titles_from_headings:
+  enabled: true
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+  - scope: { path: DEPLOYMENT.md }
+    values: { seo_title: "Deploy a URL shortener on Cloudflare Workers", description: "Deploy a self-hosted URL shortener to Cloudflare Workers step by step, with D1 or Postgres, on the free plan." }
+  - scope: { path: CUSTOM-DOMAINS.md }
+    values: { seo_title: "Custom domains for short links", description: "Use your own domain for short links on Cloudflare Workers, and let members connect theirs." }
+  - scope: { path: CONFIGURATION.md }
+    values: { seo_title: "Settings and configuration reference", description: "Every Shortlink setting: deploy variables, secrets and the admin options." }
+  - scope: { path: ARCHITECTURE.md }
+    values: { seo_title: "How the URL shortener works on Cloudflare", description: "How Shortlink works on Cloudflare Workers: the redirect path, edge cache, database and free-plan design." }
+  - scope: { path: CLOUDFLARE-API-TOKEN.md }
+    values: { seo_title: "Cloudflare API tokens with least privilege", description: "Create the Cloudflare API tokens Shortlink needs, with the least permissions that work." }
+  - scope: { path: TROUBLESHOOTING.md }
+    values: { seo_title: "Fix common URL shortener errors", description: "Fixes for common Shortlink errors: setup, deploy, custom domains, redirects and analytics." }
+  - scope: { path: human-check-v3.md }
+    values: { seo_title: "A self-hosted CAPTCHA, explained", description: "How Shortlink's self-hosted CAPTCHA works, what it stops, and what it can't." }
