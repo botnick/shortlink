@@ -192,7 +192,7 @@ DBURL=postgres://… npm run test:e2e   # includes the DB-backed captcha flow
 ## 6. Configuration (all admin settings — nothing hardcoded)
 
 Admin → Settings → **Human check**. Mode (`disabled` / `invisible` /
-`game-only` / `forced-game`), enabled game pool, PoW difficulty, touch
+`game-only`), enabled warm-up games, PoW difficulty, touch
 tolerance, challenge/token TTL, retries, max events, risk log/block thresholds,
 games-per-challenge, and per-IP create/verify rate limits. Changing any of them
 needs no migration (key/value `settings` table) and takes effect within ~8 s
@@ -229,7 +229,7 @@ counters. To stay at $0:
   throttle is the PoW economics + escalation + the existing per-IP *auth* throttle
   (one shared counter), not these. Each is an admin setting.
 - Or run with `DB_DRIVER=d1` and move counters off KV (D1 gives 100k writes/day).
-- Challenge/verification rows are purged by the existing daily cron once expired
+- Challenge/verification rows are purged by the 03:00 UTC cron run once expired
   (TTL ≤120 s / ≤5 min), so storage stays flat.
 
 Under a flood, the per-IP rate limits + PoW escalation cap the spend; KV/D1
@@ -401,6 +401,7 @@ reveal multiplies request count against the $0 free-tier quota for little gain
   deferred because on a keyboard lane it multiplies requests against the $0 quota
   for little added security (the answer is the on-screen arrow either way). This is
   the same client-trust gap Turnstile closes only with private browser attestation.
+- **Motion correlation.** A solver written for the motion game passes it (table at the top).
 - **PoW on very low-end devices.** Difficulty is admin-tunable; the default (16
   bits) solves in tens of ms in the Web Worker and runs in the background while
   the user plays, escalating only on failure. Extreme low-end hardware is slower.

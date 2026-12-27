@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev                  # Vite + Worker together (HMR); Worker code hot-reloads too
 npm run typecheck            # tsc over client + worker + node configs — run before committing
 npm run build                # client → dist/client, worker → dist/shortlink
-npm run deploy               # build + wrangler deploy + auto-apply D1 migrations (postdeploy.mjs)
+npm run deploy               # build + D1 migrations + wrangler deploy (migrate-on-deploy.mjs)
 npm run db:generate          # Drizzle migration from worker/db/schema.ts (Postgres)
 npm run db:generate:sqlite   # the SAME change must also be generated for schema.sqlite.ts (D1)
 npm run db:migrate           # apply Postgres migrations (reads .dev.vars directly, not Hyperdrive)
@@ -16,6 +16,8 @@ npm run db:migrate:d1        # apply D1 migrations --remote (resolves the auto-p
 DBURL=… npm run test:e2e     # full-API integration test against a THROWAWAY Postgres
 npm run test:routing         # pure unit test: redirect precedence (country → OS → destination)
 npm run test:ai              # pure unit test: AI assistant response parsing / injection guards
+npm run test:captcha         # human-check unit tests; test:captcha:attack prints bot pass rates
+BASE=… SETUP_TOKEN=… npm run test:links   # live test vs a dev server with an EMPTY database
 
 # Dev seed helpers (hit the real Postgres from .dev.vars):
 npx tsx scripts/seed-verified-domain.ts <email> <hostname>   # verified custom domain
@@ -53,6 +55,12 @@ There is no lint script. Verify backend behavior with `curl` against the dev ser
 - **Purge link caches BEFORE deleting rows.** `purgeLinkCache` reads `link_aliases`, which the
   delete cascades away. Use `refreshLinkCache`/`purgeLinkCache` (`worker/lib/linkCache.ts`) —
   never raw KV put/delete for links, since every link has multiple cache entry points.
+- **Migrations only add.** The deploy updates D1 before the new code is live, so the old Worker runs on
+  the new schema for a moment. Never drop or rename a column in the same release that stops using it.
+- **Every URL a visitor can be sent to goes through the blocklist**, on create AND update: destination,
+  country rules, device links, A/B variants, fallback.
+- **Server-side fetches** use `publicFetchUrl()` (`worker/lib/social.ts`) and `redirect: "manual"`.
+- **QR codes encode `qrTarget(shortUrl)`** (`?qr=1`), never the bare short URL, or scans count as clicks.
 - **New app routes must be reserved as slugs** in `worker/lib/slug.ts` (`RESERVED_LIST`).
 - UI: in-app dialogs + toasts only — never `window.confirm/alert/prompt`. Icon-only buttons get a
   `Hint` wrapper (or native `title` when the element is a Radix `DropdownMenuTrigger asChild`).
@@ -96,7 +104,9 @@ back-half can exist on the default host and on each verified custom domain:
 old (domain, slug) to an alias that keeps redirecting; changes are capped per link, admin-set).
 Response is always `302` + `Cache-Control: private, no-store` (deliberately NOT a cacheable 301 —
 guarantees complete analytics and instant destination edits). Per-OS deep links resolve from the
-cached payload (`routeDestination`). Clicks log via `waitUntil`, never on the response path;
+cached payload (`pickTarget`: country rule → device link → A/B split → destination). `closedReason`
+checks schedule, expiry and click limit first; the limit is an exact per-link counter in the
+`RateLimiter` Durable Object (`worker/lib/clickCap.ts`). Clicks log via `waitUntil`, never on the response path;
 bot traffic (`isBotUA`) is recorded with `is_bot` but excluded from every stat and the
 denormalized `click_count`. Password-gated links render a no-JS unlock page (CSP allows no
 inline scripts) that POSTs to `/api/unlock/:slug`.
@@ -112,7 +122,10 @@ table read via `getAllSettings` — adding settings needs no migration.
 
 - Sessions: PBKDF2 passwords, 256-bit token (the `sessions.id` PK **is** the secret — expose only
   `public_id`), device snapshot at sign-in, sliding renewal + throttled `last_active_at`.
-- Human check v3 (`worker/lib/captcha/`, `worker/routes/captcha.ts`, mode = admin setting):
+- Two-step sign-in (`lib/totp.ts`, `lib/secondFactor.ts`) and passkeys (`lib/passkeys.ts`) are WebCrypto
+  only, no library. The password step of a two-step account returns a signed ticket, never a session.
+  Everything under `/api/account/security` is session-only and asks for the password again.
+- Human check (`worker/lib/captcha/`, `worker/routes/captcha.ts`, mode = admin setting):
   Turnstile-style interactive game CAPTCHA. `POST /api/captcha/challenge` mints an opaque
   256-bit `ref` (only its SHA-256 is stored) + a server-chosen game whose SECRET answer never
   leaves the server; `POST /api/captcha/verify` checks proof-of-work + interaction evidence +
@@ -120,9 +133,10 @@ table read via `getAllSettings` — adding settings needs no migration.
   (`humanChallenges`/`humanVerifications` rows, optimistic-concurrency `version` guard) until it
   issues a one-time verification token. Auth's `verifyHumanity()` "siteverifies" by atomically
   consuming that token (single-use, bound to action+hostname+IP-HMAC). Modes: disabled /
-  invisible / game-only / forced-game. The game piece geometry is shipped as nameless jittered
-  **polygons** (no `shape` field), so a script must visually classify, not read a field. Six
-  games in `worker/lib/captcha/games/` (plugin interface; client renderers in
+  invisible / game-only. The last game before a token is always `motion-link` (`finalPool()`): its
+  answer exists only as motion between frames of noise and is read from the gesture. The older games
+  carry their answer in the payload, so they are warm-ups only; never make one the final game. Games
+  live in `worker/lib/captcha/games/` (plugin interface; client renderers in
   `src/components/captcha/games/`). Security is the layered moat (PoW economics + single-use +
   interaction risk + game rotation + bindings), NOT client secrecy — see `docs/human-check-v3.md`
   for the threat model and the Turnstile/reCAPTCHA comparison. Tests: `npm run test:captcha`
@@ -133,7 +147,25 @@ table read via `getAllSettings` — adding settings needs no migration.
   stays unregistrable for an extra window (both admin-set). `/api/account/*` and `/api/keys/*`
   are session-only on purpose — a stolen bearer key must not manage keys or the account.
 
+### Hourly cron, webhooks, dead links
+
+`scheduled()` runs hourly: `checkLinkHealth` and `retryWebhooks` every time, cleanup jobs only in the
+03:00 UTC run. The free plan allows 50 outgoing requests per run, shared by both. `emit()`
+(`lib/webhooks.ts`) never throws and always runs in `waitUntil`; only failed deliveries are stored, and
+`link.clicked` is never retried.
+
+### Website
+
+`docs/` is also the project website (GitHub Pages, Jekyll): `index.html` is the landing page, each guide
+is rendered with `_layouts/default.html`, and titles and descriptions live in `_config.yml`. A new guide
+needs an entry there and in the layout's list. Avoid `{{ }}` in guides. Docs-only commits to `main` can
+use `[skip ci]`.
+
 ### Frontend
+
+The app must work from 320 px up, including both iPhone Duo screens (382×580, 594×368, 669×867,
+951×585): give single-column grids `grid-cols-[minmax(0,1fr)]` so long URLs can't widen the page.
+
 
 React 19 + Vite + Tailwind v4, shadcn-style components, React Router. Pages live in `src/pages`
 (admin tabs under `src/pages/admin`). `ConfigProvider` fetches `/api/config` once and drives

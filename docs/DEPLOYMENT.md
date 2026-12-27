@@ -32,7 +32,7 @@ Then finish in three steps:
 1. **Add the two secrets** — in *Workers & Pages → your worker → Settings → Variables & Secrets*:
    `SESSION_SECRET` (a long random value, **≥ 32 bytes** — `openssl rand -hex 32`) and `SETUP_TOKEN`.
 2. **Make sure the schema is applied.** `npm run deploy` applies the D1 migrations automatically
-   (`scripts/postdeploy.mjs`). If your Workers Builds **Deploy command** is a bare `wrangler deploy`,
+   (`scripts/migrate-on-deploy.mjs`). If your Workers Builds **Deploy command** is a bare `wrangler deploy`,
    set it to **`npm run deploy`**, or apply the schema once with `npm run db:migrate:d1`.
 3. **Open your `https://shortlink.<subdomain>.workers.dev` URL** and complete the **`/setup`** installer
    (creates the admin). Then set the **`APP_URL`** *environment variable* (in *Settings → Build →
@@ -111,7 +111,7 @@ is the recommended path.)
 
 **Nothing to do — this is already configured** (`"DB_DRIVER": "d1"` + the `d1_databases` block).
 The database is auto-created on your first deploy, and `npm run deploy` applies the migrations for
-you via `scripts/postdeploy.mjs`. To apply the schema on its own, run `npm run db:migrate:d1`.
+you via `scripts/migrate-on-deploy.mjs`. To apply the schema on its own, run `npm run db:migrate:d1`.
 
 No Hyperdrive, no external server.
 
@@ -183,11 +183,12 @@ npx wrangler secret put SETUP_TOKEN       # paste your setup token
 ## Step 6 — Deploy
 
 ```bash
-npm run deploy     # build client + Worker → wrangler deploy → auto-apply D1 migrations
+npm run deploy     # build → set domain → update D1 schema → wrangler deploy
 ```
 
-On **[D1]** this also applies the schema to the remote database after deploying (via
-`scripts/postdeploy.mjs` → `scripts/d1-migrate.mjs`); on **[Postgres]** that step is a no-op.
+On **[D1]** the schema is updated just before the new code goes live, or right after the very first
+deploy, which is what creates the database (`scripts/migrate-on-deploy.mjs`). On **[Postgres]** that
+step does nothing: run `npm run db:migrate` **before** you deploy.
 
 ---
 
@@ -231,6 +232,8 @@ All of these are live settings — **no redeploy**:
 - **Click history retention** — purge raw click rows older than N days to bound the database
   (0 = keep forever). Per-link totals are always preserved. See
   [CONFIGURATION.md → Admin settings](CONFIGURATION.md).
+- **Dead-link check** — off by default; marks links whose destination stopped working.
+- **Webhooks** — send events to Discord or your own server. See [WEBHOOKS.md](WEBHOOKS.md).
 - **Analytics export row cap** — max rows one CSV export returns (default 10,000; 0 disables).
   Owners export a link's clicks; admins export across all links. See CONFIGURATION.md.
 - **Custom domains for members** — see below.
@@ -256,7 +259,7 @@ To make a verified domain actually serve traffic, connect it once as a free
 [Workers Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 Best when the domains are on your own Cloudflare account.
 
-A cron (daily, 03:00 UTC) removes domains left unverified past the admin-set window
+The 03:00 UTC cron run removes domains left unverified past the admin-set window
 (**Auto-remove unverified domains**, default 90 days, 0 = never) and frees their Cloudflare
 custom hostname.
 
@@ -270,7 +273,8 @@ custom hostname.
 | KV: 100k reads/day, 1k writes/day | redirect cache | Reads track redirects; writes are tiny (well under) |
 | D1 free: 5 GB storage, 5M rows read/day, 100k rows written/day | the clicks table | Use retention to bound it; see [current D1 limits](https://developers.cloudflare.com/d1/platform/pricing/) |
 | R2: 10 GB | QR logos / uploaded OG images | Plenty |
-| Durable Object (rate limiter) | login/API/abuse throttling | On the free plan |
+| Durable Objects: 100k requests/day | login/API/abuse throttling, links with a click limit, rollup logging | Ordinary redirects don't touch them |
+| 50 outgoing requests per run | dead-link checks and webhook retries in the hourly cron | The app stays below it |
 
 **The honest headline:** the **100k Worker-requests/day** cap is the first wall. That's roughly
 a few thousand daily-active dashboard users, *or* ~100k redirects/day — whichever your traffic
@@ -297,12 +301,29 @@ The repo ships three workflows under `.github/workflows/`:
 - **`bump.yml`** — auto-increments the patch version on each push to `main`.
 - **`deploy.yml`** — builds and deploys on push to `main`; skips cleanly until secrets exist.
 
-Add repo secrets **`CLOUDFLARE_API_TOKEN`** (least-privilege: *Workers Scripts → Edit*) and
-**`CLOUDFLARE_ACCOUNT_ID`** — step-by-step in **[CLOUDFLARE-API-TOKEN.md](CLOUDFLARE-API-TOKEN.md)**.
-Migrations are **not** run in CI (your DB firewall may block the runner) — run `npm run db:migrate`
-(Postgres) or `npm run db:migrate:d1` (D1) yourself after a schema change.
+Add the repo secrets **`CLOUDFLARE_API_TOKEN`** and **`CLOUDFLARE_ACCOUNT_ID`** (step by step in
+**[CLOUDFLARE-API-TOKEN.md](CLOUDFLARE-API-TOKEN.md)**), and the repo **variable** **`APP_URL`** with
+your own address. The workflow runs `npm run deploy`, so it also updates the **D1** schema. A
+**Postgres** schema is not touched, because its firewall may block the runner: run
+`npm run db:migrate` before you push a schema change.
+
+> Until both secrets exist, the Deploy job finishes **green without deploying anything**. Open the run
+> and check that *Deploy to Cloudflare Workers* wasn't skipped.
 
 ---
+
+## Upgrading from 0.1.110 or older
+
+Version 0.1.111 added A/B tests, schedules, click limits, QR scan counts, webhooks, passkeys, two-step
+sign-in, the dead-link check and a new human check.
+
+- **Schema:** two new migrations that only add columns and tables. **[D1]** `npm run deploy` applies
+  them. **[Postgres]** run `npm run db:migrate` first.
+- **Cron:** the trigger changes from daily to hourly (`wrangler.jsonc`). The daily cleanup still runs
+  once, at 03:00 UTC.
+- **QR codes** you already printed keep working and count as clicks. Download them again to have scans
+  counted apart.
+- **Human check:** the last puzzle is now always the motion game, whatever games were selected before.
 
 ## Updating after a schema change
 
@@ -320,9 +341,9 @@ npm run db:migrate:d1    # [D1] resolves the auto-provisioned id, applies --remo
 > **[D1]** Use `npm run db:migrate:d1` (not a bare `wrangler d1 migrations apply … --remote`).
 > Because the one-click config omits the `database_id` for auto-provisioning, the bare command
 > fails with *"missing a database_id"* — the script resolves the id for you. `npm run deploy`
-> already runs this automatically after deploying. If you belong to **more than one Cloudflare
+> already runs this for you. If you belong to **more than one Cloudflare
 > account**, first `wrangler login` or `export CLOUDFLARE_ACCOUNT_ID=<id>` so the lookup isn't
 > ambiguous.
 
-Then `npm run deploy`. See [ARCHITECTURE.md → Database](ARCHITECTURE.md#database--dual-dialect)
+Then `npm run deploy` (on D1 it includes the migrate step). See [ARCHITECTURE.md → Database](ARCHITECTURE.md#database--dual-dialect)
 for why both schemas are kept in lockstep.

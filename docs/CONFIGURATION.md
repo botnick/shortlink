@@ -29,7 +29,7 @@ hand). Ids are not secrets — if you do pin them, commit them.
 | `LOGO_BUCKET` (R2 `shortlink-logos`) | ✅ by name | `wrangler r2 bucket create shortlink-logos` | QR logos + uploaded OG images |
 | `DB` (D1 `shortlink-db`) | ✅ by name | `wrangler d1 create shortlink-db` | **[D1]** the database |
 | `HYPERDRIVE` | — (opt-in) | `wrangler hyperdrive create …` + paste the id | **[Postgres]** pooled DB connection |
-| `RATE_LIMITER` (Durable Object) | declared in `wrangler.jsonc` | — | Exact rate limiter. Optional — the Worker falls back to a KV limiter if absent. |
+| `RATE_LIMITER` (Durable Object) | declared in `wrangler.jsonc` | — | Exact rate limiter, and the counter for links with a click limit. Without it the Worker falls back to a KV limiter, and click limits to the stored total. |
 | `CLICK_AGG` (Durable Object) | declared in `wrangler.jsonc` | — | Aggregates clicks for the optional "rollup" logging mode (D1 only). Unused in the default "raw" mode. |
 | `AI` (Workers AI) | declared in `wrangler.jsonc` | — | Powers the optional AI link assistant. No token; falls back to the offline optimizer if absent. |
 | `ASSETS` | automatic | — | Serves the built SPA assets |
@@ -69,7 +69,7 @@ tagline / accent, an optional **X / Twitter handle** (for the `twitter:site` car
 search-indexing toggle. From these the Worker auto-builds the SPA `<head>` (canonical, Open
 Graph / Twitter cards, WebSite + Organization JSON-LD), serves `/sitemap.xml`, and references it
 from `/robots.txt` — turning the indexing toggle off flips all of that to `noindex` + a
-disallow-all robots file. Also the **brand-page copy** (404 / expired / password / interstitial
+disallow-all robots file. Also the **brand-page copy** (404 / not open yet / expired / password / interstitial
 pages) — every string is editable, with shipped defaults — and an optional **link-safety
 interstitial** ("you're leaving to …").
 
@@ -103,11 +103,11 @@ across every link for admins (`/api/admin/export/clicks.csv`), both range-scoped
 
 ### Public API & MCP
 On/off switches for the bearer-key API and the MCP server, plus the API rate limit and the
-API-keys-per-member quota.
+API-keys-per-member quota. Webhooks have their own switch under *Limits & safety*.
 
 ### Human check
-Mode (disabled / invisible / game-only / forced-game), which mini-games are in the pool, min/max
-games, proof-of-work difficulty, challenge + token TTLs, retry cap, risk thresholds, and the
+Mode (disabled / invisible / game-only), which warm-up games are in the pool (the last one is always
+the motion game), games per challenge, proof-of-work difficulty, challenge + token TTLs, retry cap, risk thresholds, and the
 per-IP challenge/verify limits. See [human-check-v3.md](human-check-v3.md).
 **Always play one game on sign-up** (on by default) keeps Invisible mode silent for sign-in only.
 
@@ -118,7 +118,7 @@ per-IP challenge/verify limits. See [human-check-v3.md](human-check-v3.md).
 | Zone ID | Your Cloudflare zone id. |
 | Fallback host | What members CNAME to (defaults to the app's own host). |
 | Max custom hostnames | Cost cap on Cloudflare-for-SaaS hostnames (free tier is 100, then per-hostname billing). Default **95**; 0 = unlimited. Adding a domain is blocked once this many exist. |
-| Auto-remove unverified domains (days) | 90 (0 = never). A daily cron deletes domains left unverified this long and frees their Cloudflare custom hostname. |
+| Auto-remove unverified domains (days) | 90 (0 = never). The 03:00 UTC cron run deletes domains left unverified this long and frees their Cloudflare custom hostname. |
 
 ### AI link assistant
 | Setting | Meaning |

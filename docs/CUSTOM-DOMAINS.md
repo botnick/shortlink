@@ -157,7 +157,7 @@ the member domains live on **your own** Cloudflare account.
 
 ### Housekeeping
 
-A daily cron (03:00 UTC) removes domains left unverified past the admin window
+The 03:00 UTC cron run removes domains left unverified past the admin window
 (**Auto-remove unverified domains**, default 90 days, `0` = never) and frees their Cloudflare
 custom hostname. Tune per-member quotas under **/admin → Settings → Limits** (*Domains per
 member*).

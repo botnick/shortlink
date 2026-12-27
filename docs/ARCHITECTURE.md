@@ -12,7 +12,8 @@ container, no always-on server. State lives in:
 - **KV** — the global edge cache for redirects (read-mostly).
 - **A SQL database** — Postgres (via Hyperdrive) *or* Cloudflare D1, your choice at deploy.
 - **R2** — blob storage for QR logos and uploaded social-card images.
-- **A Durable Object** — the exact, race-free rate limiter / abuse counter.
+- **Durable Objects** — the exact rate limiter, abuse counters and click limits, plus the optional click
+  aggregator.
 
 ```
                          ┌───────────────────────── Cloudflare edge ─────────────────────────┐
@@ -65,9 +66,10 @@ GET go.yoursite.com/promo
   │     └─ in-isolate memo → KV dhost:<host> → DB         (default host = 0 KV reads)
   ├─ KV  link:<domainId|_>:<slug>     ◀── ONE KV read on a warm cache (the hot read)
   │     └─ on miss: findLinkRow(DB) — live back-half, then retired alias — and warm the cache
+  ├─ open yet? expired? clicks left?  → notice page or the link's fallback
   ├─ password gate?  → no-JS unlock page (CSP allows no inline scripts)
   ├─ safety interstitial?  → "you're leaving to …" page (admin-toggled)
-  ├─ routeDestination(payload, country, os/device)   geo rule → per-OS deep link, from the payload
+  ├─ pickTarget(payload, country, os/device, visitor)   geo rule → per-OS link → A/B split
   └─ 302 + Cache-Control: private, no-store          ◀── deliberately NOT a cacheable 301
         └─ logClick via waitUntil (off the response path)   bot UAs flagged + excluded
 ```
@@ -76,7 +78,7 @@ Key decisions:
 
 - **Routing precedence (all from the cached payload, zero extra reads):** a matching per-country
   rule (`request.cf.country`) wins first, then the per-OS deep links (iOS / Android / desktop),
-  then the canonical destination. Rules ride inside the KV link payload, so geo/OS routing stays a
+  then the A/B split, then the canonical destination. Rules ride inside the KV link payload, so geo/OS routing stays a
   pure in-memory pick on the hot path.
 
 - **`302` + `no-store`, never a cacheable `301`.** This guarantees complete analytics and makes
@@ -127,7 +129,7 @@ setting needs no migration** — only the clicks/links/etc. structural tables do
 
 ### Click history retention
 
-The `clicks` table is the only one that grows with traffic. A daily cron purges rows older than
+The `clicks` table is the only one that grows with traffic. The 03:00 UTC cron run purges rows older than
 the admin-set **`clicksRetentionDays`** window (0 = keep forever). All-time per-link totals are
 **not** lost — they live in the denormalized `links.click_count`; only the old per-click detail
 (timeline, breakdowns) is trimmed. The delete is batched and uses a bounded `id IN (SELECT … LIMIT n)`
@@ -168,13 +170,14 @@ two-step sign-in off, which is the way back in after losing both the phone and t
 
 ## Human check (self-hosted CAPTCHA)
 
-Sign-in and sign-up are guarded by a self-hosted check — **no third party**. An invisible
-browser **proof-of-work** plus, optionally, one of several randomized one-gesture mini-games
-(slide / dial / hold / …). Challenges are HMAC-signed, IP-bound, single-use, and expiring; the
-secret answer never leaves the server. Security is **economic** (CPU cost per attempt) and
-layered (PoW + single-use tokens + interaction risk + game rotation), not based on client
-secrecy. Modes (disabled / invisible / game) and difficulty are admin settings. Full threat model
-in [human-check-v3.md](human-check-v3.md).
+Sign-in and sign-up are guarded by a self-hosted check, with **no third party**: a browser
+**proof-of-work**, request and interaction signals, and a short motion puzzle. Two patches of texture
+drift inside TV static, and the visitor draws a line between them. Each frame is random noise, so a
+screenshot shows nothing, and the server reads the answer from the recorded gesture. Challenges are
+bound to the caller, single-use and short-lived. In Invisible mode most sign-ins pass without a puzzle;
+sign-ups always get one unless an admin turns that off. A solver written for this puzzle can still beat
+it, so the cost per attempt and the per-account limits matter as much as the puzzle. Threat model and
+measured pass rates: [human-check-v3.md](human-check-v3.md).
 
 ## Custom domains (Cloudflare for SaaS)
 

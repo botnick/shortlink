@@ -201,7 +201,7 @@ Yes, by CSV, up to 500 links at a time.
 | --- | --- |
 | `npm run dev` | Local dev server (client + Worker, hot-reload) |
 | `npm run build` | Build client → `dist/client`, Worker → `dist/shortlink` |
-| `npm run deploy` | Build + deploy to Cloudflare (also auto-applies D1 migrations) |
+| `npm run deploy` | Build, update the D1 schema and deploy to Cloudflare |
 | `npm run typecheck` | Type-check client, Worker, and Node configs |
 | `npm run db:migrate` | Apply Postgres migrations (reads `.dev.vars`) |
 | `npm run db:migrate:d1` | Apply D1 migrations `--remote` (resolves the auto-provisioned id) |

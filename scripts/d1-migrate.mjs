@@ -7,7 +7,7 @@
 // "missing a database_id". So we resolve the id by name here and hand migrations
 // apply a throwaway config carrying that id + the migrations dir.
 //
-// Used by `npm run db:migrate:d1` and by scripts/postdeploy.mjs (after deploy).
+// Used by `npm run db:migrate:d1` and by scripts/migrate-on-deploy.mjs.
 // `migrations apply` is idempotent — already-applied migrations are skipped.
 //
 // Multi-account note: `wrangler d1 info/list` need an account context. Workers
@@ -67,6 +67,11 @@ try {
     );
     process.exit(1);
   }
+}
+// Before a deploy the database may not exist yet: the very first deploy creates it.
+if (!databaseId && process.argv.includes("--if-exists")) {
+  console.log(`[d1-migrate] "${dbName}" doesn't exist yet; the deploy will create it.`);
+  process.exit(0);
 }
 if (!databaseId) {
   console.error(`[d1-migrate] no database_id found for "${dbName}".`);

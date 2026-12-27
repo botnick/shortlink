@@ -13,8 +13,8 @@ basic deploy.
 | # | Job | Token permissions | Where it goes |
 | --- | --- | --- | --- |
 | 1 | **Member custom domains** via Cloudflare for SaaS (auto TLS) | **Zone › SSL and Certificates › Edit** | App UI → **/admin → Settings → Custom domains** (an admin setting, not an env secret) |
-| 2a | **Deploy to already-provisioned resources** (GitHub Actions `deploy.yml`, steady state) | **Account › Workers Scripts › Edit** | GitHub repo → **Settings → Secrets and variables → Actions** → `CLOUDFLARE_API_TOKEN` (+ `CLOUDFLARE_ACCOUNT_ID`) |
-| 2b | **First deploy / auto-provision + D1 migrate** (the very first push, or `npm run deploy`) | Add **Account › Workers KV Storage › Edit**, **Account › D1 › Edit**, **Account › Workers R2 Storage › Edit** to 2a | same as 2a (or the env var below) |
+| 2a | **Deploy from GitHub Actions** (`deploy.yml`) to an existing install | **Account › Workers Scripts › Edit**, **Account › D1 › Edit**, and for your own domain **Zone › Workers Routes › Edit** | GitHub repo → **Settings → Secrets and variables → Actions** → `CLOUDFLARE_API_TOKEN` (+ `CLOUDFLARE_ACCOUNT_ID`) |
+| 2b | **First deploy**, which creates the resources | Add **Account › Workers KV Storage › Edit** and **Account › Workers R2 Storage › Edit** to 2a | same as 2a (or the env var below) |
 | 3 | **Local/automation wrangler** (optional, instead of `wrangler login`) | Same as 2a for redeploys; same as 2b to provision/migrate | Shell env var `CLOUDFLARE_API_TOKEN` (+ `CLOUDFLARE_ACCOUNT_ID`) |
 
 > **You do NOT need a token to deploy via the Deploy button / Workers Builds.** Workers
@@ -56,18 +56,19 @@ basic deploy.
 
 ### 2. GitHub Actions deploy (`deploy.yml`)
 
-- **Permission (steady state):** `Account` · **Workers Scripts** · **Edit** — enough to redeploy
-  the Worker when KV/R2/D1 already exist.
-- **Permission (first deploy / auto-provision):** also add `Account` · **Workers KV Storage** ·
-  **Edit**, `Account` · **D1** · **Edit**, and `Account` · **Workers R2 Storage** · **Edit** — the
-  very first deploy creates those resources by name, which the token must be allowed to do. (D1
-  **Edit** is also what `npm run db:migrate:d1` needs to read the database and apply migrations.)
+- **Easiest start:** choose the **Edit Cloudflare Workers** template, then add `Account` · **D1** ·
+  **Edit**. That covers everything below.
+- **Existing install:** `Account` · **Workers Scripts** · **Edit** to deploy, `Account` · **D1** ·
+  **Edit** to update the schema (not needed on Postgres), and `Zone` · **Workers Routes** · **Edit** if
+  `APP_URL` is your own domain.
+- **First deploy:** also `Account` · **Workers KV Storage** · **Edit** and `Account` · **Workers R2
+  Storage** · **Edit**, because that deploy creates them.
 - **Account Resources:** the account the Worker is on.
 - In the GitHub repo: **Settings → Secrets and variables → Actions → New repository secret**,
   add `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (your account id).
-  `deploy.yml` skips cleanly (stays green) until both exist, then deploys on every push to
-  `main`. Note `deploy.yml` itself runs `wrangler deploy`, **not** migrations — apply the schema
-  via `npm run deploy` (Workers Builds) or `npm run db:migrate:d1` from an allowed machine.
+  On the **Variables** tab next to it, add `APP_URL` with your address, e.g. `https://go.yoursite.com`.
+  Until both secrets exist, `deploy.yml` stays green but **skips the deploy**. After that every push to
+  `main` runs `npm run deploy`, including the D1 schema update.
 
 ### 3. Local wrangler via token (instead of `wrangler login`)
 
@@ -77,8 +78,7 @@ export CLOUDFLARE_ACCOUNT_ID="<your account id>"   # needed if you belong to >1 
 npm run deploy
 ```
 
-Give it **Workers Scripts: Edit**; add **Workers KV Storage: Edit**, **D1: Edit** and
-**Workers R2 Storage: Edit** only if you let this token auto-provision those resources.
+Same permissions as recipe 2.
 
 ---
 

@@ -70,7 +70,7 @@ the zone id — see [CLOUDFLARE-API-TOKEN.md](CLOUDFLARE-API-TOKEN.md) and
 or use SaaS mode for fully-automatic TLS + routing.
 
 ### Unverified domains pile up
-**Cause/Fix:** the daily cron removes domains left unverified past **Auto-remove unverified
+**Cause/Fix:** the 03:00 UTC cron run removes domains left unverified past **Auto-remove unverified
 domains** (admin setting, default 90 days). Set it to a smaller window, or 0 to disable.
 
 ---
@@ -98,8 +98,8 @@ only.
 
 ### The clicks table / database keeps growing
 **Cause:** click history retention is off (default: keep forever).
-**Fix:** set **Click history retention (days)** in *admin → Settings* (e.g. 90). A daily cron then
-purges older raw rows; per-link totals are preserved regardless.
+**Fix:** set **Click history retention (days)** in *admin → Settings* (e.g. 90). The 03:00 UTC cron run
+then purges older raw rows; per-link totals are preserved regardless.
 
 ---
 
@@ -115,6 +115,19 @@ the id (left out on purpose for auto-provisioning).
 applies `--remote`). On CI, make sure the **Deploy command is `npm run deploy`** (not a bare
 `wrangler deploy`) — it runs that migrate automatically. Confirm with
 `curl -s -o /dev/null -w '%{http_code}' https://<your-host>/api/config` → expect **200**.
+
+### The Deploy workflow is green but nothing changed
+**Cause:** the repo has no `CLOUDFLARE_API_TOKEN` secret, so the deploy steps were skipped.
+**Fix:** add the secrets and the `APP_URL` variable from
+[CLOUDFLARE-API-TOKEN.md](CLOUDFLARE-API-TOKEN.md#2-github-actions-deploy-deployyml), then re-run the
+workflow.
+
+### My domain stopped resolving (`NXDOMAIN`)
+**Cause:** the Worker no longer has that custom domain, for example because it was removed, the Worker
+was deleted, or the zone moved to another account. Cloudflare drops the DNS record with it.
+**Fix:** check *Workers & Pages → your worker → Settings → Domains & Routes*. Set `APP_URL` to the domain
+and deploy again to add it back. Check first that the D1 database still exists: deploying without it
+creates a **new, empty** one.
 
 ### `npm run deploy` fails
 **Cause:** not logged in / no API token, or **[Postgres]** the Hyperdrive id is still a placeholder.
@@ -132,9 +145,9 @@ but it's a signal you've outgrown the free plan.
 the database small.
 
 ### A link returns a branded 404 even though it exists
-**Cause:** it's paused/expired, the cache is stale, or the request host maps to a different domain
+**Cause:** it's paused, not open yet, expired, out of clicks, the cache is stale, or the request host maps to a different domain
 bucket than the link was created on.
-**Fix:** confirm the link is active and not expired; editing/saving it re-warms the cache. Check
+**Fix:** confirm the link is active, and look under *Schedule and limits*; editing/saving it re-warms the cache. Check
 that the visitor's host matches the link's domain (default host vs a custom domain).
 
 ---
@@ -164,6 +177,39 @@ wait out the cap. Fallback is by design, never an error.
 (`T1`)/missing (local dev).
 **Fix:** use uppercase ISO-3166 alpha-2 codes; a country rule only fires on an exact match and takes
 precedence over the per-OS targets. Everyone else gets the default destination.
+
+### QR scans stay at 0
+**Cause:** the code was made before scans were counted, or by another QR generator, so it lacks the
+`?qr=1` marker. Those visits count as clicks.
+**Fix:** download the code again from the QR page.
+
+### A link says "Page not working" but the page is fine
+**Cause:** the dead-link check got a 404, a server error or no answer twice in a row. Some sites answer
+robots differently from people.
+**Fix:** it clears by itself at the next good check, about a day later. Changing the destination clears it
+at once.
+
+### A webhook turned itself off
+**Cause:** 20 deliveries in a row failed, or the address answered `410 Gone`.
+**Fix:** fix the receiver, turn the webhook on again under **API keys → Webhooks** and press **Send test**.
+See [WEBHOOKS.md](WEBHOOKS.md).
+
+## Signing in
+
+### My passkey stopped working
+**Cause:** passkeys belong to one host name. After `APP_URL` changes, the old ones can't be used.
+**Fix:** sign in with your password and add a new passkey on the Account page.
+
+### I lost my phone and my recovery codes
+**Fix:** ask an admin to reset your password (**/admin → Team**). That also turns two-step sign-in off.
+
+### The authenticator code is always wrong
+**Cause:** the phone's clock is off, or that code was already used.
+**Fix:** turn on automatic time on the phone and enter the next code.
+
+### I can't see the patches in the human check
+**Fix:** press **Keyboard** for the version with arrow keys. If your system asks for reduced motion, you
+get that one from the start.
 
 ## Local development
 

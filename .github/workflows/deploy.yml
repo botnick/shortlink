@@ -41,17 +41,15 @@ jobs:
         run: npm run cf-typegen
       - if: steps.cf.outputs.ready == 'true'
         run: npm run typecheck
-      - if: steps.cf.outputs.ready == 'true'
-        run: npm run build
-
-      # DB migrations are NOT run here — if the Postgres firewall is locked to
-      # Cloudflare IP ranges, CI runners can't reach it. Run `npm run db:migrate`
-      # from an allowed machine when the schema changes, then push.
-
+      # Builds, points the Worker at your domain, updates the D1 schema, deploys.
+      # Set the repo VARIABLE `APP_URL` (Settings > Secrets and variables > Actions >
+      # Variables) to your own address, or the Worker is deployed for the default one.
+      # Postgres schemas are not touched: run `npm run db:migrate` first.
       - name: Deploy to Cloudflare Workers
         if: steps.cf.outputs.ready == 'true'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy -c dist/shortlink/wrangler.json
+        run: npm run deploy
+        env:
+          CI: "true"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_URL: ${{ vars.APP_URL }}

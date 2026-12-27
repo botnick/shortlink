@@ -43,7 +43,7 @@
   },
   // D1 — Cloudflare's serverless SQL database (the default driver). On the first
   // deploy Cloudflare AUTO-CREATES this database (no id needed); `npm run deploy`
-  // then applies the migrations in `drizzle/sqlite` for you (scripts/postdeploy.mjs).
+  // then applies the migrations in `drizzle/sqlite` for you (scripts/migrate-on-deploy.mjs).
   "d1_databases": [
     {
       "binding": "DB",
