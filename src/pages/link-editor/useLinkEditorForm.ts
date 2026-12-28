@@ -22,6 +22,7 @@ import {
   type Utm,
   type UtmKey,
 } from "@/lib/linkForm";
+import { cleanRules, rulesError } from "@/components/link-editor/RulesEditor";
 import { tr } from "@/i18n";
 import type {
   DomainDTO,
@@ -30,6 +31,7 @@ import type {
   LinkAliasDTO,
   LinkAliasListDTO,
   LinkDTO,
+  LinkRule,
   LinkVariant,
   PreviewMode,
   UrlMetaDTO,
@@ -50,7 +52,8 @@ export function useLinkEditorForm() {
   // (persisted in localStorage) — no need to pick it again here.
   const { selectedId, selected } = useProjects();
 
-  const [loaded, setLoaded] = useState(!isEdit);
+  const projectDomainApplied = useRef(false);
+  const [loaded, setLoaded] = useState(!isEdit && !new URLSearchParams(window.location.search).get("from"));
   const [link, setLink] = useState<LinkDTO | null>(null);
   // Prefilled when another app shares a link into the installed app. Many apps
   // put the address inside the text instead of the url field.
@@ -75,6 +78,10 @@ export function useLinkEditorForm() {
   const [desktopUrl, setDesktopUrl] = useState("");
   const [geoRules, setGeoRules] = useState<GeoRule[]>([]);
   const [variants, setVariants] = useState<LinkVariant[]>([]);
+  const [rules, setRules] = useState<LinkRule[]>([]);
+  const [forwardQuery, setForwardQuery] = useState(false);
+  const [publicStats, setPublicStats] = useState(false);
+  const [note, setNote] = useState("");
   // datetime-local values (the browser's own time zone); "" = not set.
   const [startsAt, setStartsAt] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -105,20 +112,32 @@ export function useLinkEditorForm() {
   const ogAutoRef = useRef({ title: "", description: "" });
   const ogTemplate = config.ogTemplate;
 
+  // "Duplicate" opens a new link filled in from an existing one.
+  const copyOf = isEdit ? null : new URLSearchParams(window.location.search).get("from");
   useEffect(() => {
-    if (!isEdit || !id) return;
+    const source = id ?? copyOf;
+    if (!source) return;
     let active = true;
     api
-      .get<{ link: LinkDTO }>(`/links/${id}`)
+      .get<{ link: LinkDTO }>(`/links/${source}`)
       .then(({ link: l }) => {
         if (!active) return;
-        if (l.page) return navigate(`/dashboard/pages/${id}/edit`, { replace: true });
-        setLink(l);
+        if (l.page) return navigate(`/dashboard/pages/${source}/edit`, { replace: true });
+        if (isEdit) setLink(l);
+        else setShowAdvanced(true);
         setDestination(l.destination);
         setUtm(parseUtm(l.destination));
-        setAlias(l.slug);
+        if (isEdit) {
+          setAlias(l.slug);
+          setIsActive(l.isActive);
+          setPasswordOn(l.hasPassword);
+        }
+        projectDomainApplied.current = true;
         setDomainId(l.domainId);
-        setIsActive(l.isActive);
+        setRules(l.rules);
+        setForwardQuery(l.forwardQuery);
+        setPublicStats(l.publicStats);
+        setNote(l.note ?? "");
         setTags(l.tags ?? []);
         setIosUrl(l.iosUrl ?? "");
         setAndroidUrl(l.androidUrl ?? "");
@@ -132,9 +151,10 @@ export function useLinkEditorForm() {
         setPreviewMode(l.previewMode);
         setOgTitle(l.ogTitle ?? "");
         setOgDescription(l.ogDescription ?? "");
-        setOgImage(l.ogImage ?? "");
-        setOgSource(l.ogImage ? "upload" : "generate");
-        setPasswordOn(l.hasPassword);
+        // A stored picture belongs to its own link; a copy draws a new one.
+        const picture = isEdit || l.ogImage?.startsWith("http") ? l.ogImage : null;
+        setOgImage(picture ?? "");
+        setOgSource(picture ? "upload" : "generate");
         setLoaded(true);
       })
       .catch(() => {
@@ -144,7 +164,7 @@ export function useLinkEditorForm() {
     return () => {
       active = false;
     };
-  }, [isEdit, id, navigate]);
+  }, [isEdit, id, copyOf, navigate]);
 
   // Domains the user can host a back-half on (ownership confirmed → usable).
   const projectId = link?.projectId ?? selectedId;
@@ -166,7 +186,6 @@ export function useLinkEditorForm() {
   }, [projectId]);
 
   // On create, start new links on the selected project's default domain.
-  const projectDomainApplied = useRef(false);
   useEffect(() => {
     if (isEdit || projectDomainApplied.current || !selected) return;
     projectDomainApplied.current = true;
@@ -237,6 +256,10 @@ export function useLinkEditorForm() {
         ? destMeta?.image || genDataUrl // fall back to our branded card
         : "";
 
+  function setAllUtm(next: Utm) {
+    setUtm(next);
+    setDestination(applyUtm(destination, next));
+  }
   function setUtmField(key: UtmKey, value: string) {
     const next = { ...utm, [key]: value };
     setUtm(next);
@@ -506,6 +529,10 @@ export function useLinkEditorForm() {
   }
   function limits() {
     return {
+      rules: cleanRules(rules),
+      forwardQuery,
+      publicStats,
+      note: note.trim() || null,
       variants: variants.map((v) => ({ ...v, url: v.url.trim() })).filter((v) => v.url),
       startsAt: fromLocalInput(startsAt, link?.startsAt),
       expiresAt: fromLocalInput(expiresAt, link?.expiresAt),
@@ -516,6 +543,8 @@ export function useLinkEditorForm() {
   /** What's wrong with the schedule, limit or split, or null when it can be saved. */
   function limitsError(): string | null {
     const l = limits();
+    const rule = rulesError(l.rules);
+    if (rule) return rule;
     if (l.variants.some((v) => !isHttpUrl(v.url))) return tr("Every A/B destination must be a valid http(s) URL");
     if (l.variants.some((v) => !Number.isInteger(v.weight) || v.weight < 1)) return tr("Each A/B share must be a whole number, at least 1%");
     if (l.variants.reduce((n, v) => n + v.weight, 0) > 100) return tr("A/B shares add up to more than 100%");
@@ -691,6 +720,15 @@ export function useLinkEditorForm() {
     setGeoRules,
     variants,
     setVariants,
+    rules,
+    setRules,
+    forwardQuery,
+    setForwardQuery,
+    publicStats,
+    setPublicStats,
+    note,
+    setNote,
+    setAllUtm,
     startsAt,
     setStartsAt,
     expiresAt,

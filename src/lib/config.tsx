@@ -43,6 +43,8 @@ const DEFAULT: AppConfigDTO = {
   brandCopy: DEFAULT_BRAND_COPY,
   passwordResetEnabled: false,
   safetyInterstitial: false,
+  linkPreviewEnabled: true,
+  notFoundUrl: "",
 };
 
 function upsertMeta(key: "name" | "property", keyName: string, content: string) {

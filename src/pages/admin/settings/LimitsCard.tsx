@@ -54,6 +54,9 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
   const [webhooksEnabled, setWebhooksEnabled] = useState(initial.webhooksEnabled ?? true);
   const [maxWebhooks, setMaxWebhooks] = useState(initial.maxWebhooksPerUser ?? 5);
   const [maxProjectMembers, setMaxProjectMembers] = useState(initial.maxProjectMembers ?? 10);
+  const [linkPreviewEnabled, setLinkPreviewEnabled] = useState(initial.linkPreviewEnabled ?? true);
+  const [notFoundUrl, setNotFoundUrl] = useState(initial.notFoundUrl ?? "");
+  const [historyDays, setHistoryDays] = useState(initial.historyDays ?? 365);
   const [saving, setSaving] = useState(false);
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -78,6 +81,9 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
         clicksRetentionDays: Math.max(0, Math.floor(clicksRetentionDays) || 0),
         exportMaxRows: Math.max(0, Math.floor(exportMaxRows) || 0),
         linkHealthEnabled,
+        linkPreviewEnabled,
+        notFoundUrl: notFoundUrl.trim(),
+        historyDays: Math.min(3650, Math.max(0, Math.floor(historyDays) || 0)),
         webhooksEnabled,
         maxProjectMembers: Math.min(100, Math.max(0, Math.floor(maxProjectMembers) || 0)),
         maxWebhooksPerUser: Math.min(20, Math.max(1, Math.floor(maxWebhooks) || 5)),
@@ -124,6 +130,16 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
           <span className="font-normal text-muted-foreground">{tr("(0 = sharing off)")}</span>
         </Label>
         <Input id="maxProjectMembers" type="number" min={0} max={100} value={maxProjectMembers} onChange={(e) => setMaxProjectMembers(Number(e.target.value))} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="historyDays">{tr("Days of change history to keep")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(0 = forever)")}</span>
+        </Label>
+        <Input id="historyDays" type="number" min={0} max={3650} value={historyDays} onChange={(e) => setHistoryDays(Number(e.target.value))} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="notFoundUrl">{tr("When a short link doesn’t exist, go to")}</Label>
+        <Input id="notFoundUrl" type="url" value={notFoundUrl} onChange={(e) => setNotFoundUrl(e.target.value)} placeholder={tr("“Link not found” page")} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="maxLinks">{tr("Max links per member")}{" "}
@@ -306,6 +322,13 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
             <p className="text-xs text-muted-foreground">{tr("Visits link destinations about once a day (15 links an hour) and marks the ones that stopped working. Pages that only refuse robots are left alone.")}</p>
           </div>
           <Switch checked={linkHealthEnabled} onCheckedChange={setLinkHealthEnabled} aria-label={tr("Enable the dead-link check")} />
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t pt-3">
+          <div>
+            <p className="text-sm font-medium">{tr("Look before you click")}</p>
+            <p className="text-xs text-muted-foreground">{tr("Adding + to a short link shows where it goes instead of opening it.")}</p>
+          </div>
+          <Switch checked={linkPreviewEnabled} onCheckedChange={setLinkPreviewEnabled} aria-label={tr("Look before you click")} />
         </div>
         <div className="flex items-center justify-between gap-3 border-t pt-3">
           <div>

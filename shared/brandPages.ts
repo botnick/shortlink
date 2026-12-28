@@ -15,12 +15,15 @@
  */
 import { DEFAULT_BRAND_COLOR } from "./defaults";
 import type { BrandCopy } from "./types";
+import type { VisitorLang } from "./visitorThai";
 
 /** The slice of app config the shell needs (subset of AppConfigDTO). */
 export interface BrandBits {
   appName: string;
   brandColor: string;
   logoUrl: string;
+  /** Language of the page; the copy passed in is already translated. */
+  lang?: VisitorLang;
 }
 
 interface ShellOpts {
@@ -36,7 +39,7 @@ interface ShellOpts {
   support?: { label: string; url: string };
 }
 
-const htmlEsc = (s: string): string =>
+export const htmlEsc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Neutralise dangerous href schemes (javascript:/data:/vbscript:). Relative
@@ -49,7 +52,7 @@ const safeHref = (u: string): string => {
   return s;
 };
 
-function renderShell(cfg: BrandBits, o: ShellOpts): string {
+export function renderShell(cfg: BrandBits, o: ShellOpts): string {
   const brand = /^#[0-9a-fA-F]{6}$/.test(cfg.brandColor) ? cfg.brandColor : DEFAULT_BRAND_COLOR;
   const app = htmlEsc(cfg.appName || "Shortlink");
   const initial = htmlEsc((cfg.appName || "S").trim().charAt(0).toUpperCase());
@@ -61,13 +64,12 @@ function renderShell(cfg: BrandBits, o: ShellOpts): string {
   const support = supportUrl
     ? ` · <a href="${htmlEsc(supportUrl)}">${htmlEsc(o.support!.label || "Support")}</a>`
     : "";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="${brand}"><title>${app} — ${htmlEsc(o.title)}</title><style>
+  return `<!doctype html><html lang="${cfg.lang ?? "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="${brand}"><title>${app} — ${htmlEsc(o.title)}</title><style>
 :root{--b:${brand};--bg:#fafafa;--card:#fff;--bd:#ececef;--fg:#18181b;--mut:#71717a;--faint:#a1a1aa}
 @media(prefers-color-scheme:dark){:root{--bg:#0a0a0c;--card:#141417;--bd:#26262b;--fg:#fafafa;--mut:#a1a1aa;--faint:#6b6b73}}
 *{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans Thai",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
-.card{position:relative;width:100%;max-width:392px;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:40px 32px 28px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -12px rgba(0,0,0,.12);overflow:hidden}
+body{margin:0;min-height:100dvh;display:flex;justify-content:center;padding:24px;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans Thai",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+.card{position:relative;margin:auto;width:100%;max-width:392px;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:40px 32px 28px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -12px rgba(0,0,0,.12);overflow:hidden}
 .card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--b)}
 .mark{display:flex;justify-content:center;margin-bottom:20px}
 .mark img,.ph{width:46px;height:46px;border-radius:12px;object-fit:cover}
@@ -88,7 +90,7 @@ button:active,.btn:active{filter:brightness(.96)}
 @media(prefers-color-scheme:dark){.err{color:#f87171}}
 .foot{margin:26px 0 0;color:var(--faint);font-size:12px;font-weight:500}
 .foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}
-</style></head><body><main class="card"><div class="mark">${logo}</div>${code}<h1>${htmlEsc(o.heading)}</h1><p class="sub">${htmlEsc(o.sub)}</p>${o.body}<p class="foot">${app}${support}</p></main></body></html>`;
+</style></head><body><main class="card"><div class="mark">${logo}</div>${code}<h1>${htmlEsc(o.heading)}</h1>${o.sub ? `<p class="sub">${htmlEsc(o.sub)}</p>` : ""}${o.body}<p class="foot">${app}${support}</p></main></body></html>`;
 }
 
 export function passwordPageHtml(

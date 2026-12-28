@@ -1,4 +1,4 @@
-import { CalendarClock, Check, Globe, Link2, Megaphone, Monitor, Plus, Share2, Smartphone, Split, Trash2 } from "lucide-react";
+import { CalendarClock, Check, Globe, Link2, Megaphone, Monitor, Plus, Share2, Smartphone, Split, Trash2, Waypoints } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isHttpUrl, UTM_KEYS } from "@/lib/linkForm";
 import type { PreviewMode } from "@shared/types";
@@ -8,6 +8,9 @@ import { Label } from "@/components/ui/label";
 import { AppleLogo, AndroidLogo } from "@/components/icons";
 import { Collapsible } from "@/components/link-editor/Collapsible";
 import { DestinationPreview } from "@/components/link-editor/DestinationPreview";
+import { RulesEditor } from "@/components/link-editor/RulesEditor";
+import { UtmTemplates } from "@/components/link-editor/UtmTemplates";
+import { Switch } from "@/components/ui/switch";
 import { tr, trx } from "@/i18n";
 import type { LinkEditorForm } from "./useLinkEditorForm";
 
@@ -33,6 +36,11 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
     destination,
     variants,
     setVariants,
+    rules,
+    setRules,
+    forwardQuery,
+    setForwardQuery,
+    setAllUtm,
     startsAt,
     setStartsAt,
     expiresAt,
@@ -85,11 +93,12 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                 ? tr("{0} parameter{1} set", { 0: utmCount, 1: utmCount > 1 ? "s" : "" })
                 : tr("Tag traffic so your analytics tools attribute it")
             }
-            defaultOpen={utmCount > 0}
+            defaultOpen={utmCount > 0 || forwardQuery}
           >
             {!destValid && (
               <p className="text-[11px] text-muted-foreground">{tr("Enter a valid URL above first.")}</p>
             )}
+            <UtmTemplates utm={utm} disabled={!destValid} onApply={setAllUtm} />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {UTM_KEYS.map((k) => (
                 <div key={k} className="space-y-1">
@@ -114,6 +123,27 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                 </div>
               ))}
             </div>
+            <label className="flex cursor-pointer items-center justify-between gap-3 border-t pt-4">
+              <span>
+                <span className="block text-sm font-medium">{tr("Pass parameters along")}</span>
+                <span className="block text-xs text-muted-foreground">{tr("Whatever is added after ? on the short link reaches the destination too. Yours are never replaced.")}</span>
+              </span>
+              <Switch checked={forwardQuery} onCheckedChange={setForwardQuery} />
+            </label>
+          </Collapsible>
+
+          {/* Rules */}
+          <Collapsible
+            icon={Waypoints}
+            title={tr("Smart rules")}
+            summary={
+              rules.length > 0
+                ? tr("{0} rules, checked first", { 0: rules.length })
+                : tr("Send people elsewhere by language, time or parameter")
+            }
+            defaultOpen={rules.length > 0}
+          >
+            <RulesEditor rules={rules} onChange={setRules} />
           </Collapsible>
 
           {/* Device targeting (deep links) */}
@@ -372,9 +402,11 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
             title={tr("Schedule and limits")}
             summary={
               limitCount > 0
-                ? [startsAt && "opening time", expiresAt && "expiry", maxClicks && "click limit"]
-                    .filter(Boolean)
-                    .join(", ") + " set"
+                ? tr("Set: {0}", {
+                    0: [startsAt && tr("opening time"), expiresAt && tr("expiry"), maxClicks && tr("click limit")]
+                      .filter(Boolean)
+                      .join(", "),
+                  })
                 : tr("Open later, expire, or stop after a number of clicks")
             }
             defaultOpen={limitCount > 0 || Boolean(fallbackUrl)}

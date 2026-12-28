@@ -3,6 +3,7 @@ import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { useShortHost } from "@/lib/config";
+import { parseImport } from "@/lib/importLinks";
 import type { BulkImportResultDTO, DomainDTO, DomainListDTO } from "@shared/types";
 import {
   Dialog,
@@ -14,32 +15,7 @@ import {
 import { tr, trx } from "@/i18n";
 import { Button } from "@/components/ui/button";
 
-interface Row {
-  destination: string;
-  slug?: string;
-  tags?: string[];
-}
-
-/** Parse pasted/CSV text: one link per line — `destination[,slug[,tags]]` where
- *  tags are space/|/;-separated. A bare domain gets https:// added. */
-function parseRows(text: string): Row[] {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [dest = "", slug = "", tagStr = ""] = line.split(",").map((s) => s.trim());
-      let destination = dest;
-      if (destination && !/^[a-z][a-z0-9+.-]*:\/\//i.test(destination)) {
-        destination = `https://${destination}`;
-      }
-      const tags = tagStr
-        ? tagStr.split(/[ |;]+/).map((t) => t.trim()).filter(Boolean)
-        : undefined;
-      return { destination, slug: slug || undefined, tags };
-    })
-    .filter((r) => r.destination);
-}
+const BATCH = 500;
 
 export function BulkImportDialog({
   open,
@@ -55,13 +31,14 @@ export function BulkImportDialog({
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<BulkImportResultDTO | null>(null);
   // Host the whole batch lands on (null = the default short host).
   const [domainId, setDomainId] = useState<string | null>(null);
   const [domains, setDomains] = useState<DomainDTO[]>([]);
   const shortHost = useShortHost();
 
-  const rows = useMemo(() => parseRows(text), [text]);
+  const rows = useMemo(() => parseImport(text), [text]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,23 +73,29 @@ export function BulkImportDialog({
 
   async function run() {
     if (rows.length === 0) return;
-    if (rows.length > 500) {
-      toast.error(tr("Up to 500 links per import"));
-      return;
-    }
     setBusy(true);
+    const all: BulkImportResultDTO = { created: [], errors: [] };
     try {
-      const res = await api.post<BulkImportResultDTO>("/links/import", {
-        rows: rows.map((r) => ({ ...r, domainId: domainId ?? undefined })),
-        projectId: projectId ?? undefined,
-      });
-      setResult(res);
-      if (res.created.length) onImported();
-      toast.success(tr("Imported {0} link{1}", { 0: res.created.length, 1: res.created.length === 1 ? "" : "s" }));
+      // The server takes 500 at a time; a longer file goes up in turns.
+      for (let i = 0; i < rows.length; i += BATCH) {
+        const res = await api.post<BulkImportResultDTO>("/links/import", {
+          rows: rows.slice(i, i + BATCH).map((r) => ({ ...r, domainId: domainId ?? undefined })),
+          projectId: projectId ?? undefined,
+        });
+        all.created.push(...res.created);
+        all.errors.push(...res.errors.map((e) => ({ ...e, index: e.index + i })));
+        setProgress(Math.min(rows.length, i + BATCH));
+      }
+      setResult(all);
+      toast.success(tr("Imported {0} link{1}", { 0: all.created.length, 1: all.created.length === 1 ? "" : "s" }));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : tr("Import failed"));
+      // Say what did get in before it stopped.
+      if (all.created.length) setResult(all);
     } finally {
+      if (all.created.length) onImported();
       setBusy(false);
+      setProgress(0);
     }
   }
 
@@ -127,7 +110,7 @@ export function BulkImportDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{tr("Import links")}</DialogTitle>
-          <DialogDescription>{trx("One link per line: {0} — slug and tags optional (tags separated by spaces). A bare domain gets https:// added.", { 0: <code>destination,slug,tags</code> })}</DialogDescription>
+          <DialogDescription>{trx("One link per line: {0}. Only the first is needed. A CSV from Bitly, Dub, Rebrandly, Short.io, YOURLS, Kutt or Shlink works as it is.", { 0: <code>destination,slug,tags,note</code> })}</DialogDescription>
         </DialogHeader>
 
         {result ? (
@@ -187,14 +170,14 @@ export function BulkImportDialog({
             />
             <div className="flex items-center justify-between gap-3">
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-                <Upload className="size-4" />{tr("Upload .csv")}<input type="file" accept=".csv,.txt" className="sr-only" onChange={onFile} />
+                <Upload className="size-4" />{tr("Upload .csv")}<input type="file" accept=".csv,.txt,.tsv" className="sr-only" onChange={onFile} />
               </label>
               <span className="text-xs text-muted-foreground">
                 {tr("{0} link{1} ready", { 0: rows.length, 1: rows.length === 1 ? "" : "s" })}</span>
             </div>
             <div className="flex justify-end">
               <Button onClick={run} disabled={busy || rows.length === 0}>
-                {busy && <Loader2 className="animate-spin" />}{tr("Import {0}", { 0: rows.length > 0 ? rows.length : "" })}
+                {busy && <Loader2 className="animate-spin" />}{busy && rows.length > BATCH ? tr("{0} of {1}", { 0: progress, 1: rows.length }) : tr("Import {0}", { 0: rows.length > 0 ? rows.length : "" })}
               </Button>
             </div>
           </div>

@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   bigint,
 } from "drizzle-orm/pg-core";
-import type { GeoRule, LinkPage, LinkVariant, ProjectRole } from "@shared/types";
+import type { GeoRule, LinkPage, LinkRule, LinkVariant, ProjectRole, UtmTemplateDTO } from "@shared/types";
 
 // Sentinel used so a NULL domain (the default short host) participates in the
 // per-domain unique slug index — Postgres treats NULLs as distinct otherwise.
@@ -100,6 +100,17 @@ export const links = pgTable(
     // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
     // remaining share; ids are stable so stats survive a reorder.
     variants: jsonb().$type<LinkVariant[]>(),
+    // Conditional destinations (language, time, query…); the first match wins,
+    // ahead of country and device routing.
+    rules: jsonb().$type<LinkRule[]>(),
+    // Pass the short link's query parameters on to the destination.
+    forwardQuery: boolean().notNull().default(false),
+    // Totals visible to anyone at `<short link>+`.
+    publicStats: boolean().notNull().default(false),
+    // Private note for whoever manages the link.
+    note: text(),
+    // Hidden from the list, still redirecting.
+    archivedAt: timestamp({ withTimezone: true }),
     // A link page (many buttons on one address) instead of a redirect.
     page: jsonb().$type<LinkPage>(),
     // Opens at this time; before it, visitors get the "not open yet" page.
@@ -302,6 +313,9 @@ export const domains = pgTable(
     verifiedAt: timestamp({ withTimezone: true }),
     cfHostnameId: text(), // Cloudflare for SaaS custom-hostname id (SaaS mode)
     cfRecords: jsonb(), // DNS records to show in SaaS mode
+    // Where the bare domain goes, and where unknown addresses on it go.
+    rootUrl: text(),
+    notFoundUrl: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -492,6 +506,39 @@ export const passwordResets = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
+// Who changed what on a link. Pruned by the daily cron (setting `historyDays`).
+export const linkEvents = pgTable(
+  "link_events",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    linkId: uuid().notNull().references(() => links.id, { onDelete: "cascade" }),
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
+    action: text().notNull(),
+    fields: jsonb().$type<string[]>().notNull(),
+    // Old and new destination, when that changed.
+    fromUrl: text(),
+    toUrl: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("link_events_link_idx").on(t.linkId, t.createdAt),
+    index("link_events_created_idx").on(t.createdAt),
+  ],
+);
+
+// Saved sets of UTM parameters.
+export const utmTemplates = pgTable(
+  "utm_templates",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    params: jsonb().$type<UtmTemplateDTO["params"]>().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("utm_templates_user_idx").on(t.userId, t.createdAt)],
 );
 
 export type UserRow = typeof users.$inferSelect;

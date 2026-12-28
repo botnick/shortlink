@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Shortlink",
+  "version": "1.0.0",
+  "description": "Shorten the page you're on with your own Shortlink server.",
+  "homepage_url": "https://github.com/botnick/shortlink",
+  "action": { "default_popup": "popup.html", "default_title": "Shorten this page" },
+  "icons": { "128": "icon.png" },
+  "permissions": ["activeTab", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"],
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+S" } }
+  }
+}

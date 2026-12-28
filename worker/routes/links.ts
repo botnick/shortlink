@@ -1,12 +1,14 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { type SQL, and, count, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
+import { type SQL, and, count, desc, eq, gt, gte, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { AppEnv, AppBindings } from "../env";
 import type { DB, DbSchema } from "../db";
 import type { LinkRow } from "../db/schema";
 import {
   assistLinkSchema,
+  bulkEditSchema,
   bulkImportSchema,
+  importRowSchema,
   createLinkSchema,
   slugCheckSchema,
   updateLinkSchema,
@@ -15,9 +17,10 @@ import { generateSlug, isValidCustomSlug } from "../lib/slug";
 import { deleteCachedLink, putCachedLink } from "../lib/cache";
 import { buildShortUrl, domainBucket } from "../lib/domainScope";
 import { shortOrigin } from "../lib/appconfig";
-import { cachePayload, purgeLinkCache, refreshLinkCache } from "../lib/linkCache";
+import { cachePayload, purgeLinkCache, purgeLinkCaches, refreshLinkCache } from "../lib/linkCache";
 import { hashPassword, pbkdf2Iterations } from "../lib/password";
-import { searchCondition } from "../lib/query";
+import { idIn, searchCondition } from "../lib/query";
+import { recordUpdate } from "../lib/linkHistory";
 import { fetchMeta, invalidateLinkPreview } from "../lib/social";
 import { canEdit, linkAccess, projectAccess, resolveWorkspace } from "../lib/access";
 import { resolveProjectId } from "../lib/projects";
@@ -86,7 +89,7 @@ import { counterBump, counterGet, isRateLimited } from "../lib/ratelimit";
 import { aiSuggest } from "../lib/aiAssistant";
 import { requireAuth } from "../middleware/auth";
 import { computeStats, parseRange, rangeStart } from "./stats";
-import type { LinkDTO, LinkListDTO, LinkPage, LinkVariant } from "@shared/types";
+import type { LinkDTO, LinkEventDTO, LinkListDTO, LinkPage, LinkRule, LinkVariant } from "@shared/types";
 import { resetClickCap } from "../lib/clickCap";
 import { emit } from "../lib/webhooks";
 
@@ -112,6 +115,11 @@ function toLinkDTO(
     desktopUrl: row.desktopUrl,
     geoRules: row.geoRules ?? [],
     variants: row.variants ?? [],
+    rules: row.rules ?? [],
+    forwardQuery: row.forwardQuery,
+    publicStats: row.publicStats,
+    note: row.note,
+    archived: row.archivedAt !== null,
     page: row.page ?? null,
     canEdit: editable,
     startsAt: row.startsAt ? row.startsAt.toISOString() : null,
@@ -242,14 +250,15 @@ async function slugTaken(
   return Boolean(alias[0]);
 }
 
-/** A/B, fallback and link-page URLs — they send visitors away like `destination` does, so
+/** Rule, A/B, fallback and link-page URLs — they send visitors away like `destination` does, so
  *  they go through the same blocklist. */
 function extraTargets(input: {
   variants?: LinkVariant[];
+  rules?: LinkRule[];
   fallbackUrl?: string | null;
   page?: LinkPage;
 }): string[] {
-  return [...(input.variants ?? []).map((v) => v.url), ...(input.fallbackUrl ? [input.fallbackUrl] : []), ...(input.page?.items ?? []).map((i) => i.url)];
+  return [...(input.variants ?? []).map((v) => v.url), ...(input.rules ?? []).map((r) => r.url), ...(input.fallbackUrl ? [input.fallbackUrl] : []), ...(input.page?.items ?? []).map((i) => i.url)];
 }
 
 function windowIsValid(
@@ -278,7 +287,8 @@ const pageColumns = (page: LinkPage) => ({
   ogDescription: page.bio || null,
 });
 
-// LIST — keyset pagination, newest first.
+// LIST — newest first (keyset pages) or most clicked first (?sort=clicks).
+// Archived links only show with ?filter=archived, or when asked for by address.
 route.get("/", async (c) => {
   const user = c.var.user!;
   const { links } = c.var.schema;
@@ -289,11 +299,13 @@ route.get("/", async (c) => {
   const tagsText =
     c.var.dialect === "sqlite" ? sql`${links.tags}` : sql`${links.tags}::text`;
   const search = searchCondition(
-    [sql`${links.slug}`, sql`${links.destination}`, tagsText],
+    [sql`${links.slug}`, sql`${links.destination}`, sql`coalesce(${links.note}, '')`, sql`coalesce(${links.ogTitle}, '')`, sql`coalesce(${tagsText}, '')`],
     q,
   );
+  const byClicks = c.req.query("sort") === "clicks";
+  const offset = byClicks ? Math.min(10_000, Math.max(0, Math.floor(Number(cursor)) || 0)) : 0;
   const cursorCond =
-    cursor && !Number.isNaN(Date.parse(cursor))
+    !byClicks && cursor && !Number.isNaN(Date.parse(cursor))
       ? lt(links.createdAt, new Date(cursor))
       : undefined;
   const projectId = c.req.query("projectId");
@@ -309,6 +321,20 @@ route.get("/", async (c) => {
   // ?host= narrows to one domain bucket — "default" for the default host.
   const exactSlug = c.req.query("slug")?.trim();
   const slugCond = exactSlug ? eq(links.slug, exactSlug) : undefined;
+  // "Do I have a link for this page already?"
+  const exactUrl = c.req.query("destination")?.trim();
+  const urlCond = exactUrl ? and(eq(links.destination, exactUrl), isNull(links.page)) : undefined;
+  const filter = c.req.query("filter");
+  const now = new Date();
+  const filterCond = {
+    archived: isNotNull(links.archivedAt),
+    active: and(eq(links.isActive, true), sql`(${links.expiresAt} is null or ${gt(links.expiresAt, now)})`),
+    paused: eq(links.isActive, false),
+    expired: lt(links.expiresAt, now),
+    dead: eq(links.isDead, true),
+    page: isNotNull(links.page),
+  }[filter ?? ""];
+  const archivedCond = filter === "archived" || exactSlug ? undefined : isNull(links.archivedAt);
   let hostCond: SQL | undefined;
   const hostQ = c.req.query("host")?.trim().toLowerCase();
   if (hostQ === "default") {
@@ -330,7 +356,7 @@ route.get("/", async (c) => {
   const ownerId = shared?.ownerId ?? user.id;
   const where = and(
     eq(links.userId, ownerId),
-    ...([search, cursorCond, projectCond, tagCond, slugCond, hostCond].filter(
+    ...([search, cursorCond, projectCond, tagCond, slugCond, hostCond, urlCond, filterCond, archivedCond].filter(
       Boolean,
     ) as SQL[]),
   );
@@ -339,8 +365,9 @@ route.get("/", async (c) => {
     .select()
     .from(links)
     .where(where)
-    .orderBy(desc(links.createdAt))
-    .limit(PAGE_SIZE + 1);
+    .orderBy(...(byClicks ? [desc(links.clickCount), desc(links.createdAt)] : [desc(links.createdAt)]))
+    .limit(PAGE_SIZE + 1)
+    .offset(offset);
 
   const hasMore = rows.length > PAGE_SIZE;
   const page = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
@@ -357,7 +384,7 @@ route.get("/", async (c) => {
         !shared || canEdit(shared.role),
       ),
     ),
-    nextCursor: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+    nextCursor: !hasMore ? null : byClicks ? String(offset + PAGE_SIZE) : page[page.length - 1].createdAt.toISOString(),
   };
   return c.json(body);
 });
@@ -394,7 +421,7 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
     return c.json({ error: "A device-specific destination domain isn’t allowed" }, 400);
   }
   if (extraTargets(input).some((u) => isBlockedDestination(u, blockedDomainsFrom(settings)))) {
-    return c.json({ error: "An A/B or fallback destination domain isn’t allowed" }, 400);
+    return c.json({ error: "A rule, A/B, button or fallback destination domain isn’t allowed" }, 400);
   }
   if (!windowIsValid(input.startsAt, input.expiresAt)) {
     return c.json({ error: "The link has to open before it expires" }, 400);
@@ -441,6 +468,10 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
           desktopUrl: input.desktopUrl ?? null,
           geoRules: input.geoRules ?? null,
           variants: input.variants?.length ? input.variants : null,
+          rules: input.rules?.length ? input.rules : null,
+          forwardQuery: input.forwardQuery ?? false,
+          publicStats: input.publicStats ?? false,
+          note: input.note || null,
           startsAt: input.startsAt ? new Date(input.startsAt) : null,
           maxClicks: input.maxClicks ?? null,
           fallbackUrl: input.fallbackUrl ?? null,
@@ -504,16 +535,18 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
 });
 
 // BULK IMPORT — create many links at once. Each row is independent: invalid rows
-// are reported back, valid ones are created. Registered before "/:id".
+// are reported back, valid ones are created. Registered before "/:id". A handful
+// of set-based queries whatever the size: D1's free plan allows 1,000 per request.
 route.post("/import", zValidator("json", bulkImportSchema), async (c) => {
   const db = c.var.db;
   const schema = c.var.schema;
-  const { links } = schema;
-  const { rows, projectId: inputProjectId } = c.req.valid("json");
+  const { links, linkAliases, domains } = schema;
+  const { rows: given, projectId: inputProjectId } = c.req.valid("json");
+  const sqlite = c.var.dialect === "sqlite";
 
   const settings = await getAllSettings(db, schema);
   const blocked = blockedDomainsFrom(settings);
-  const reserved = extraReservedFrom(settings);
+  const reserved = new Set(extraReservedFrom(settings));
   const maxLinks = maxLinksPerUserFrom(settings);
   const slugLen = slugLengthFrom(settings);
   // The whole batch goes into the dashboard's selected project (validated +
@@ -521,76 +554,257 @@ route.post("/import", zValidator("json", bulkImportSchema), async (c) => {
   const space = await resolveWorkspace(c, inputProjectId);
   if (space === "forbidden") return c.json(VIEW_ONLY, 403);
   const { ownerId, projectId } = space;
-  let total = Number(
-    (await db.select({ n: count() }).from(links).where(eq(links.userId, ownerId)))[0].n,
-  );
+  const [[{ n }], ready, base] = await Promise.all([
+    db.select({ n: count() }).from(links).where(eq(links.userId, ownerId)),
+    db
+      .select({ id: domains.id, hostname: domains.hostname, status: domains.status })
+      .from(domains)
+      .where(eq(domains.userId, ownerId)),
+    shortOrigin(c.env),
+  ]);
+  let total = Number(n);
 
-  const base = await shortOrigin(c.env);
-  const created: LinkDTO[] = [];
   const errors: { index: number; destination: string; reason: string }[] = [];
-  const fail = (index: number, destination: string, reason: string) =>
-    errors.push({ index, destination, reason });
+  const fail = (index: number, reason: string) => {
+    const at = (given[index] as { destination?: unknown } | null)?.destination;
+    errors.push({ index, destination: typeof at === "string" ? at.slice(0, 200) : "", reason });
+  };
+  // null where a row isn't valid; the indexes still match what was sent.
+  const rows = given.map((r, i) => {
+    const p = importRowSchema.safeParse(r);
+    if (!p.success) fail(i, p.error.issues[0].message);
+    return p.success ? p.data : null;
+  });
 
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    try {
-      if (maxLinks > 0 && total >= maxLinks) {
-        fail(i, r.destination, `Link limit (${maxLinks}) reached`);
-        continue;
-      }
-      if (isBlockedDestination(r.destination, blocked)) {
-        fail(i, r.destination, "Destination domain isn’t allowed");
-        continue;
-      }
-      const dom = await resolveLinkDomain(db, schema, ownerId, r.domainId);
-      if ("error" in dom) {
-        fail(i, r.destination, dom.error);
-        continue;
-      }
-      const domainId = r.domainId ?? null;
+  const key = (domainId: string | null, slug: string) => `${domainId ?? ""}/${slug}`;
+  /** Which of these back-halves exist already, live or retired. */
+  const taken = async (slugs: string[]) => {
+    const list = JSON.stringify(slugs);
+    const among = (col: typeof links.slug | typeof linkAliases.slug) =>
+      sqlite
+        ? sql`${col} in (select value from json_each(${list}))`
+        : sql`${col} in (select value from jsonb_array_elements_text(${list}::jsonb))`;
+    const [live, retired] = await Promise.all([
+      db.select({ d: links.domainId, s: links.slug }).from(links).where(among(links.slug)),
+      db.select({ d: linkAliases.domainId, s: linkAliases.slug }).from(linkAliases).where(among(linkAliases.slug)),
+    ]);
+    return new Set([...live, ...retired].map((r) => key(r.d, r.s)));
+  };
 
-      let slug = r.slug;
-      if (slug) {
-        if (!isValidCustomSlug(slug) || reserved.includes(slug.toLowerCase())) {
-          fail(i, r.destination, "That alias isn’t allowed");
-          continue;
-        }
-        if (await slugTaken(db, schema, domainId, slug)) {
-          fail(i, r.destination, "That alias is already taken");
-          continue;
-        }
-      } else {
-        slug = generateSlug(slugLen);
-        for (let t = 0; t < 6 && (await slugTaken(db, schema, domainId, slug)); t++) {
-          slug = generateSlug(slugLen);
-        }
-      }
-
-      const row = (
-        await db
-          .insert(links)
-          .values({
-            slug,
-            destination: r.destination,
-            userId: ownerId,
-            projectId,
-            domainId,
-            tags: r.tags ?? null,
-          })
-          .returning()
-      )[0];
-      // Don't warm the KV cache here: a 500-row import would burn up to 500 of
-      // the 1k/day KV write budget in one request. The redirect hot path lazy-
-      // fills on first click (waitUntil), so imported-but-never-clicked links
-      // cost zero writes and clicked ones pay exactly one, spread over real use.
-      created.push(toLinkDTO(base, row, dom.hostname));
-      total++;
-    } catch (e) {
-      fail(i, r.destination, isUniqueViolation(e) ? "That alias is already taken" : "Failed to create");
+  const wanted = rows.flatMap((r) => (r?.slug ? [r.slug] : []));
+  const used = wanted.length ? await taken(wanted) : new Set<string>();
+  type Draft = { index: number; id: string; slug: string; domainId: string | null; random: boolean };
+  let drafts: Draft[] = [];
+  rows.forEach((r, index) => {
+    if (!r) return;
+    if (maxLinks > 0 && total >= maxLinks) return fail(index, `Link limit (${maxLinks}) reached`);
+    if (isBlockedDestination(r.destination, blocked)) return fail(index, "Destination domain isn’t allowed");
+    const domainId = r.domainId ?? null;
+    if (domainId) {
+      const d = ready.find((x) => x.id === domainId);
+      if (!d) return fail(index, "That domain isn’t available");
+      if (d.status !== "verified" && d.status !== "active") return fail(index, "Verify that domain before using it");
     }
+    if (r.slug) {
+      if (!isValidCustomSlug(r.slug) || reserved.has(r.slug.toLowerCase())) return fail(index, "That alias isn’t allowed");
+      // `used` also catches the same alias twice in one file.
+      if (used.has(key(domainId, r.slug))) return fail(index, "That alias is already taken");
+      used.add(key(domainId, r.slug));
+    }
+    total++;
+    drafts.push({ index, id: crypto.randomUUID(), slug: r.slug ?? "", domainId, random: !r.slug });
+  });
+
+  // Random back-halves: draw them all, look them up once, redraw the few clashes.
+  for (let round = 0; round < 6; round++) {
+    const open = drafts.filter((d) => !d.slug);
+    if (open.length === 0) break;
+    for (const d of open) {
+      do d.slug = generateSlug(slugLen);
+      while (used.has(key(d.domainId, d.slug)));
+      used.add(key(d.domainId, d.slug));
+    }
+    const clash = await taken(open.map((d) => d.slug));
+    for (const d of open) if (clash.has(key(d.domainId, d.slug))) d.slug = "";
+  }
+  for (const d of drafts) if (!d.slug) fail(d.index, "Failed to create");
+  drafts = drafts.filter((d) => d.slug);
+
+  let made: LinkRow[] = [];
+  if (drafts.length > 0) {
+    // One parameter for the whole batch: D1 takes at most 100 per query.
+    const at = Date.now();
+    const data = JSON.stringify(
+      drafts.map((d) => {
+        const r = rows[d.index]!;
+        return { id: d.id, slug: d.slug, destination: r.destination, domainId: d.domainId, tags: r.tags?.length ? r.tags : null, note: r.note || null };
+      }),
+    );
+    if (sqlite) {
+      const sec = Math.floor(at / 1000);
+      // The D1 driver runs raw statements with run(); the shared type is Postgres.
+      await (db as unknown as { run: (q: SQL) => Promise<unknown> }).run(sql`insert into links (id, slug, destination, user_id, project_id, domain_id, tags, note, created_at, updated_at)
+        select value ->> '$.id', value ->> '$.slug', value ->> '$.destination', ${ownerId}, ${projectId}, value ->> '$.domainId',
+          json_extract(value, '$.tags'), value ->> '$.note', ${sec}, ${sec}
+        from json_each(${data}) where true on conflict do nothing`);
+    } else {
+      const iso = new Date(at).toISOString();
+      await db.execute(sql`insert into links (id, slug, destination, user_id, project_id, domain_id, tags, note, created_at, updated_at)
+        select (v->>'id')::uuid, v->>'slug', v->>'destination', ${ownerId}::uuid, ${projectId}::uuid, (v->>'domainId')::uuid,
+          nullif(v->'tags', 'null'::jsonb), v->>'note', ${iso}::timestamptz, ${iso}::timestamptz
+        from jsonb_array_elements(${data}::jsonb) v on conflict do nothing`);
+    }
+    made = await db.select().from(links).where(idIn(c.var.dialect, links.id, drafts.map((d) => d.id)));
+  }
+  // Nothing is put in KV here: a 500-row import would use half the free plan's
+  // daily writes. The redirect fills the cache on a link's first click.
+  const byId = new Map(made.map((r) => [r.id, r] as const));
+  const created: LinkDTO[] = [];
+  for (const d of drafts) {
+    const row = byId.get(d.id);
+    // Somebody took the alias between the check and the insert.
+    if (!row) fail(d.index, "That alias is already taken");
+    else created.push(toLinkDTO(base, row, ready.find((x) => x.id === row.domainId)?.hostname ?? null));
+  }
+  errors.sort((a, b) => a.index - b.index);
+  return c.json({ created, errors });
+});
+
+// BULK EDIT — the same change to several links. Links the caller may not edit are
+// skipped, not reported, so ids can't be probed. One webhook per link would eat
+// the free plan's 50 outgoing requests, so bulk edits don't send any.
+route.post("/bulk", zValidator("json", bulkEditSchema), async (c) => {
+  const db = c.var.db;
+  const schema = c.var.schema;
+  const dialect = c.var.dialect;
+  const { links, linkEvents } = schema;
+  const user = c.var.user!;
+  const { ids, action, tag, projectId } = c.req.valid("json");
+
+  const found = await db.select().from(links).where(idIn(dialect, links.id, [...new Set(ids)]));
+  const shared = [...new Set(found.filter((l) => l.userId !== user.id).map((l) => l.projectId))];
+  const editable = new Map<string, string>();
+  for (const pid of shared.slice(0, 20)) {
+    const a = await projectAccess(db, schema, pid, user.id);
+    if (a && canEdit(a.role)) editable.set(a.projectId, a.ownerId);
+  }
+  // Moving is the owner's: a member could otherwise pull a link out of reach.
+  let rows = found.filter(
+    (l) =>
+      l.userId === user.id ||
+      (action !== "move" && l.projectId !== null && editable.get(l.projectId) === l.userId),
+  );
+  if (action === "move") {
+    const target = await projectAccess(db, schema, projectId, user.id);
+    if (target?.role !== "owner") return c.json(NOT_FOUND, 404);
+    rows = rows.filter((l) => l.projectId !== projectId);
+  }
+  if (action === "archive") rows = rows.filter((l) => !l.archivedAt);
+  if (action === "restore") rows = rows.filter((l) => l.archivedAt);
+  if (action === "tag") rows = rows.filter((l) => !l.tags?.includes(tag!) && (l.tags?.length ?? 0) < 20);
+  if (action === "untag") rows = rows.filter((l) => l.tags?.includes(tag!));
+  if (rows.length === 0) return c.json({ count: 0 });
+  const where = idIn(dialect, links.id, rows.map((r) => r.id));
+
+  if (action === "delete") {
+    await purgeLinkCaches(c.env, db, schema, dialect, rows);
+    await db.delete(links).where(where);
+    c.executionCtx.waitUntil(
+      Promise.all([
+        ...rows.filter((r) => r.maxClicks !== null).map((r) => resetClickCap(c.env, r.id)),
+        ...rows.filter((r) => r.ogImage === "r2").map((r) => c.env.LOGO_BUCKET.delete(`og/${r.id}`).catch(() => {})),
+      ]).then(() => {}),
+    );
+    return c.json({ count: rows.length });
   }
 
-  return c.json({ created, errors });
+  const updatedAt = new Date();
+  if (action === "tag" || action === "untag") {
+    const data = JSON.stringify(
+      Object.fromEntries(
+        rows.map((r) => [r.id, action === "tag" ? [...(r.tags ?? []), tag] : (r.tags ?? []).filter((t) => t !== tag)]),
+      ),
+    );
+    const tags =
+      dialect === "sqlite"
+        ? sql`(select value from json_each(${data}) where key = ${links.id})`
+        : sql`${data}::jsonb -> ${links.id}::text`;
+    await db.update(links).set({ tags, updatedAt }).where(where);
+  } else {
+    await db
+      .update(links)
+      .set({
+        updatedAt,
+        ...(action === "pause" ? { isActive: false } : {}),
+        ...(action === "activate" ? { isActive: true } : {}),
+        ...(action === "archive" ? { archivedAt: updatedAt } : {}),
+        ...(action === "restore" ? { archivedAt: null } : {}),
+        ...(action === "move" ? { projectId } : {}),
+      })
+      .where(where);
+  }
+  // Only the on/off switch changes what a visitor gets.
+  if (action === "pause" || action === "activate") await purgeLinkCaches(c.env, db, schema, dialect, rows);
+
+  const event = { pause: "paused", activate: "activated", archive: "archived", restore: "restored", tag: "tagged", untag: "tagged", move: "moved" }[action];
+  const field = { pause: "isActive", activate: "isActive", archive: "archivedAt", restore: "archivedAt", tag: "tags", untag: "tags", move: "projectId" }[action];
+  await db.insert(linkEvents).select(
+    db
+      .select({
+        ...(dialect === "sqlite" ? { id: sql<number>`null`.as("id") } : { id: sql<number>`nextval('link_events_id_seq')`.as("id") }),
+        linkId: links.id,
+        userId: sql<string>`${user.id}${dialect === "sqlite" ? sql`` : sql`::uuid`}`.as("user_id"),
+        action: sql<string>`${event}`.as("action"),
+        fields: sql<string[]>`${JSON.stringify([field])}${dialect === "sqlite" ? sql`` : sql`::jsonb`}`.as("fields"),
+        fromUrl: sql<string | null>`null`.as("from_url"),
+        toUrl: sql<string | null>`null`.as("to_url"),
+        createdAt: sql<Date>`${dialect === "sqlite" ? Math.floor(updatedAt.getTime() / 1000) : sql`now()`}`.as("created_at"),
+      })
+      .from(links)
+      .where(where),
+  );
+  return c.json({ count: rows.length });
+});
+
+// EXPORT — your links as a CSV the import dialog reads back.
+route.get("/export.csv", async (c) => {
+  const { links } = c.var.schema;
+  const cap = exportMaxRowsFrom(await getAllSettings(c.var.db, c.var.schema));
+  if (cap <= 0) return c.json({ error: "Export is disabled" }, 403);
+  const wanted = c.req.query("projectId");
+  const access = wanted ? await projectAccess(c.var.db, c.var.schema, wanted, c.var.user!.id) : null;
+  if (wanted && !access) return c.json(NOT_FOUND, 404);
+  const ownerId = access?.ownerId ?? c.var.user!.id;
+  const [rows, hosts, base] = await Promise.all([
+    c.var.db
+      .select()
+      .from(links)
+      .where(and(eq(links.userId, ownerId), access ? eq(links.projectId, access.projectId) : undefined))
+      .orderBy(desc(links.createdAt))
+      .limit(cap),
+    userDomainHosts(c.var.db, c.var.schema, ownerId),
+    shortOrigin(c.env),
+  ]);
+  const csv = toCsv(
+    ["destination", "slug", "tags", "note", "short_url", "clicks", "active", "archived", "expires", "created"],
+    rows.map((r) => [
+      r.page ? "" : r.destination,
+      r.slug,
+      (r.tags ?? []).join("|"),
+      r.note,
+      buildShortUrl(base, r.domainId ? hosts.get(r.domainId) ?? null : null, r.slug),
+      r.clickCount,
+      r.isActive ? "1" : "0",
+      r.archivedAt ? "1" : "0",
+      r.expiresAt?.toISOString(),
+      r.createdAt.toISOString(),
+    ]),
+  );
+  return c.body(csv, 200, {
+    "content-type": "text/csv; charset=utf-8",
+    "content-disposition": 'attachment; filename="links.csv"',
+    "cache-control": "no-store",
+  });
 });
 
 // META — the destination's own title/description/image/favicon, for the rich
@@ -726,6 +940,26 @@ route.get("/:id/aliases", async (c) => {
   });
 });
 
+
+// HISTORY — the last changes to a link, newest first.
+route.get("/:id/history", async (c) => {
+  const link = (await linkAccess(c))?.link;
+  if (!link) return c.json(NOT_FOUND, 404);
+  const { linkEvents: e, users } = c.var.schema;
+  const rows = await c.var.db
+    .select({ action: e.action, fields: e.fields, from: e.fromUrl, to: e.toUrl, by: users.email, at: e.createdAt })
+    .from(e)
+    .leftJoin(users, eq(e.userId, users.id))
+    .where(eq(e.linkId, link.id))
+    .orderBy(desc(e.createdAt), desc(e.id))
+    .limit(30);
+  const events: LinkEventDTO[] = rows.map((r) => ({
+    ...r,
+    action: r.action as LinkEventDTO["action"],
+    at: r.at.toISOString(),
+  }));
+  return c.json({ events });
+});
 
 // STATS (anyone in the project, or an admin)
 route.get("/:id/stats", async (c) => {
@@ -947,7 +1181,7 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
   if (extraTargets(input).length > 0) {
     settings ??= await getAllSettings(db, schema);
     if (extraTargets(input).some((u) => isBlockedDestination(u, blockedDomainsFrom(settings!)))) {
-      return c.json({ error: "An A/B or fallback destination domain isn’t allowed" }, 400);
+      return c.json({ error: "A rule, A/B, button or fallback destination domain isn’t allowed" }, 400);
     }
   }
   if (
@@ -961,6 +1195,13 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
 
   const patch: Partial<typeof links.$inferInsert> = { updatedAt: new Date() };
   if (input.variants !== undefined) patch.variants = input.variants.length ? input.variants : null;
+  if (input.rules !== undefined) patch.rules = input.rules.length ? input.rules : null;
+  if (input.forwardQuery !== undefined) patch.forwardQuery = input.forwardQuery;
+  if (input.publicStats !== undefined) patch.publicStats = input.publicStats;
+  if (input.note !== undefined) patch.note = input.note || null;
+  if (input.archived !== undefined && input.archived !== (existing.archivedAt !== null)) {
+    patch.archivedAt = input.archived ? new Date() : null;
+  }
   if (input.startsAt !== undefined) patch.startsAt = input.startsAt ? new Date(input.startsAt) : null;
   if (input.maxClicks !== undefined) patch.maxClicks = input.maxClicks;
   if (input.fallbackUrl !== undefined) patch.fallbackUrl = input.fallbackUrl;
@@ -1016,6 +1257,8 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
     }
     throw e;
   }
+
+  await recordUpdate(db, schema, user.id, existing, patch);
 
   if (backHalfChanged) {
     // Reverting to one of this link's own old back-halves? Drop that alias row

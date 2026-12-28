@@ -4,8 +4,9 @@
  * Every entry point is cached under its own (domain, slug) key.
  */
 import { eq } from "drizzle-orm";
+import { idIn } from "./query";
 import type { AppBindings } from "../env";
-import type { DB, DbSchema } from "../db";
+import type { DB, DbSchema, Dialect } from "../db";
 import type { LinkRow } from "../db/schema";
 import { deleteCachedLink, putCachedLink, type CachedLink } from "./cache";
 
@@ -19,6 +20,9 @@ export function cachePayload(row: LinkRow): CachedLink {
     desktopUrl: row.desktopUrl,
     geoRules: row.geoRules ?? null,
     variants: row.variants ?? null,
+    ...(row.rules?.length ? { rules: row.rules } : {}),
+    ...(row.forwardQuery ? { forwardQuery: true } : {}),
+    ...(row.publicStats ? { publicStats: true } : {}),
     page: row.page
       ? { ...row.page, image: row.ogImage === "r2" ? `/ogimg/${row.id}` : row.ogImage || null }
       : null,
@@ -71,4 +75,21 @@ export async function purgeLinkCache(
     deleteCachedLink(env.LINKS_KV, ref.domainId, ref.slug),
     ...aliases.map((a) => deleteCachedLink(env.LINKS_KV, a.domainId, a.slug)),
   ]);
+}
+
+/** Drop the cache of many links with one alias lookup instead of one per link. */
+export async function purgeLinkCaches(
+  env: AppBindings,
+  db: DB,
+  schema: DbSchema,
+  dialect: Dialect,
+  refs: { id: string; domainId: string | null; slug: string }[],
+): Promise<void> {
+  if (refs.length === 0) return;
+  const { linkAliases } = schema;
+  const aliases = await db
+    .select({ domainId: linkAliases.domainId, slug: linkAliases.slug })
+    .from(linkAliases)
+    .where(idIn(dialect, linkAliases.linkId, refs.map((r) => r.id)));
+  await Promise.all([...refs, ...aliases].map((r) => deleteCachedLink(env.LINKS_KV, r.domainId, r.slug)));
 }

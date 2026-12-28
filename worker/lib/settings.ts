@@ -67,6 +67,9 @@ export const SETTING_KEYS = {
   linkHealthEnabled: "link_health_enabled",
   webhooksEnabled: "webhooks_enabled",
   maxProjectMembers: "max_project_members",
+  linkPreviewEnabled: "link_preview_enabled",
+  notFoundUrl: "not_found_url",
+  historyDays: "history_days",
   emailApiKey: "email_api_key",
   emailFrom: "email_from",
   emailDailyLimit: "email_daily_limit",
@@ -332,6 +335,19 @@ export function maxDomainsPerUserFrom(map: Record<string, unknown>): number {
  *  All-time totals survive purges via the denormalized links.click_count. */
 export function clicksRetentionDaysFrom(map: Record<string, unknown>): number {
   return asCount(map[SETTING_KEYS.clicksRetentionDays], 0);
+}
+
+/** "+" after a short link shows where it goes. On unless an admin turned it off. */
+export function linkPreviewEnabledFrom(map: Record<string, unknown>): boolean {
+  return map[SETTING_KEYS.linkPreviewEnabled] !== false;
+}
+/** Where unknown short links on the main address go; "" = the not-found page. */
+export function notFoundUrlFrom(map: Record<string, unknown>): string {
+  const v = map[SETTING_KEYS.notFoundUrl];
+  return typeof v === "string" ? v : "";
+}
+export function historyDaysFrom(map: Record<string, unknown>): number {
+  return asCount(map[SETTING_KEYS.historyDays], 365);
 }
 
 /** Max rows a single analytics CSV export may return (0 = export disabled). The
@@ -777,5 +793,7 @@ export async function getPublicConfig(
     brandCopy: brandCopyFrom(map),
     passwordResetEnabled: emailReadyFrom(map),
     safetyInterstitial: safetyInterstitialFrom(map),
+    linkPreviewEnabled: linkPreviewEnabledFrom(map),
+    notFoundUrl: notFoundUrlFrom(map),
   };
 }

@@ -64,7 +64,42 @@ const GEO_RULES = {
   },
 };
 
+const RULES = {
+  type: "array",
+  description:
+    "Conditional destinations, checked in order before country and device routing; the first rule whose conditions ALL match wins. Up to 10; replaces the whole set; [] removes them.",
+  items: {
+    type: "object",
+    properties: {
+      url: { type: "string" },
+      countries: { type: "array", items: { type: "string" }, description: "ISO-3166 alpha-2 codes" },
+      devices: { type: "array", items: { type: "string", enum: ["ios", "android", "desktop"] } },
+      languages: { type: "array", items: { type: "string" }, description: 'Browser language, e.g. "th" or "en-gb"' },
+      query: {
+        type: "object",
+        properties: { key: { type: "string" }, value: { type: "string", description: '"" matches any value' } },
+        required: ["key", "value"],
+      },
+      time: {
+        type: "object",
+        properties: {
+          from: { type: "string", description: "HH:MM" },
+          to: { type: "string", description: "HH:MM; earlier than `from` runs past midnight" },
+          days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "0 = Sunday" },
+          tz: { type: "string", description: "IANA time zone, e.g. Asia/Bangkok" },
+        },
+        required: ["tz"],
+      },
+    },
+    required: ["url"],
+  },
+};
+
 const LIMITS = {
+  rules: RULES,
+  forwardQuery: { type: "boolean", description: "Pass the short link's query parameters on to the destination" },
+  publicStats: { type: "boolean", description: 'Let anyone see the totals by adding "+" to the short link' },
+  note: { type: ["string", "null"], description: "Private note (max 500 characters)" },
   variants: {
     type: "array",
     description:
@@ -155,6 +190,8 @@ const TOOLS: ToolDef[] = [
       properties: {
         q: { type: "string", description: "Search text (matches slug, destination and tags)" },
         tag: { type: "string", description: "Only links carrying exactly this tag" },
+        sort: { type: "string", enum: ["newest", "clicks"] },
+        filter: { type: "string", enum: ["active", "paused", "expired", "dead", "page", "archived"], description: "Archived links are only listed with archived" },
         projectId: { type: "string" },
         cursor: { type: "string", description: "nextCursor from the previous page" },
       },
@@ -187,6 +224,7 @@ const TOOLS: ToolDef[] = [
         domain: { type: ["string", "null"], description: "Custom domain hostname, or null for the default host" },
         tags: { type: "array", items: { type: "string" }, description: "Replace all tags" },
         addTags: { type: "array", items: { type: "string" }, description: "Add these tags" },
+        archived: { type: "boolean", description: "Hide the link from the list; it keeps redirecting" },
         removeTags: { type: "array", items: { type: "string" }, description: "Remove these tags" },
         isActive: { type: "boolean" },
         password: { type: ["string", "null"] },
@@ -357,6 +395,11 @@ function compactLink(l: LinkDTO): Record<string, unknown> {
     startsAt: l.startsAt,
     maxClicks: l.maxClicks,
     fallbackUrl: l.fallbackUrl,
+    rules: l.rules,
+    forwardQuery: l.forwardQuery,
+    publicStats: l.publicStats,
+    note: l.note,
+    archived: l.archived,
     projectId: l.projectId,
     createdAt: l.createdAt,
     ...(qrOrigin
@@ -519,6 +562,10 @@ async function executeTool(
         "startsAt",
         "maxClicks",
         "fallbackUrl",
+        "rules",
+        "forwardQuery",
+        "publicStats",
+        "note",
         "projectId",
       ]) {
         if (args[k] !== undefined) body[k] = args[k];
@@ -530,7 +577,7 @@ async function executeTool(
     }
     case "list_links": {
       const params = new URLSearchParams();
-      for (const k of ["q", "tag", "projectId", "cursor"] as const) {
+      for (const k of ["q", "tag", "projectId", "cursor", "sort", "filter"] as const) {
         if (typeof args[k] === "string" && args[k]) params.set(k, args[k] as string);
       }
       const qs = params.size ? `?${params}` : "";
@@ -554,6 +601,7 @@ async function executeTool(
         "slug",
         "tags",
         "isActive",
+        "archived",
         "password",
         "expiresAt",
         "iosUrl",
@@ -564,6 +612,10 @@ async function executeTool(
         "startsAt",
         "maxClicks",
         "fallbackUrl",
+        "rules",
+        "forwardQuery",
+        "publicStats",
+        "note",
         "projectId",
       ]) {
         if (args[k] !== undefined) body[k] = args[k];

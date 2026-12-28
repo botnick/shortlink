@@ -7,6 +7,7 @@ import {
   eq,
   gt,
   gte,
+  lt,
   isNotNull,
   isNull,
   ne,
@@ -14,8 +15,9 @@ import {
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { DB, DbSchema, Dialect } from "../db";
-import { dayBucket, timeBucket } from "../lib/query";
+import { dayBucket, parseWeekHour, timeBucket, weekHour } from "../lib/query";
 import type { AdminAnalyticsDTO, NameCount, StatsDTO } from "@shared/types";
+import type { PublicStats } from "@shared/linkInfoPage";
 
 type Range = "24h" | "7d" | "30d" | "90d" | "all";
 const RANGES: Range[] = ["24h", "7d", "30d", "90d", "all"];
@@ -100,6 +102,7 @@ export async function computeStats(
     range,
   );
   const dayExpr = dayBucket(dialect, sql`${clicks.createdAt}`);
+  const slotExpr = weekHour(dialect, sql`${clicks.createdAt}`);
 
   const windowCount = (ms: number) =>
     db
@@ -127,6 +130,8 @@ export async function computeStats(
     qrScans,
     variants,
     taps,
+    heat,
+    previousClicks,
   ] = await Promise.all([
     db
       .select({ total: count(), unique: countDistinct(clicks.ipHash) })
@@ -187,6 +192,14 @@ export async function computeStats(
       clicks.variant,
       TAP_ROWS,
     ),
+    db.select({ slot: slotExpr, value: count() }).from(clicks).where(base).groupBy(slotExpr),
+    start
+      ? db
+          .select({ v: count() })
+          .from(clicks)
+          .where(and(link, gte(clicks.createdAt, new Date(2 * start.getTime() - Date.now())), lt(clicks.createdAt, start)))
+          .then((r) => Number(r[0]?.v ?? 0))
+      : Promise.resolve(null),
   ]);
 
   const b = best[0];
@@ -195,6 +208,8 @@ export async function computeStats(
     range,
     granularity,
     createdAt: createdAt.toISOString(),
+    previousClicks,
+    heatmap: heat.map((h) => ({ ...parseWeekHour(dialect, h.slot), count: Number(h.value) })),
     totalClicks: Number(totals[0]?.total ?? 0),
     uniqueVisitors: Number(totals[0]?.unique ?? 0),
     windows: { last24h, last7d, last30d, allTime },
@@ -335,6 +350,7 @@ async function computeStatsFromRollups(
   const tsCol = sql`${r.bucket} * 3600`;
   const { expr: seriesExpr, granularity } = timeBucket("sqlite", tsCol, range);
   const dayExpr = dayBucket("sqlite", tsCol);
+  const slotExpr = weekHour("sqlite", tsCol);
   const nowBucket = Math.floor(Date.now() / HOUR_MS);
   // The most recent N full hourly buckets (gt, not gte, so "last 24h" is 24
   // buckets — not 25 from including the boundary hour).
@@ -364,6 +380,8 @@ async function computeStatsFromRollups(
     qrScans,
     variants,
     taps,
+    heat,
+    previousClicks,
   ] = await Promise.all([
     db.select({ total }).from(r).where(base),
     db.select({ day: seriesExpr, value: total }).from(r).where(base).groupBy(seriesExpr).orderBy(seriesExpr),
@@ -394,6 +412,14 @@ async function computeStatsFromRollups(
       r.variant,
       TAP_ROWS,
     ),
+    db.select({ slot: slotExpr, value: total }).from(r).where(base).groupBy(slotExpr),
+    sb !== null
+      ? db
+          .select({ v: total })
+          .from(r)
+          .where(and(link, gte(r.bucket, 2 * sb - nowBucket), lt(r.bucket, sb)))
+          .then((x) => Number(x[0]?.v ?? 0))
+      : Promise.resolve(null),
   ]);
 
   const b = best[0];
@@ -401,6 +427,8 @@ async function computeStatsFromRollups(
     range,
     granularity,
     createdAt: createdAt.toISOString(),
+    previousClicks,
+    heatmap: heat.map((h) => ({ ...parseWeekHour("sqlite", h.slot), count: Number(h.value) })),
     totalClicks: Number(totals[0]?.total ?? 0),
     uniqueVisitors: 0,
     uniquesTracked: false,
@@ -469,5 +497,65 @@ async function computeGlobalStatsFromRollups(
       clickCount: t.clickCount,
       ownerEmail: t.ownerEmail,
     })),
+  };
+}
+
+/** The few numbers an owner can show everyone. Referrers are reduced to their
+ *  domain: a full address can carry somebody's private page or search. */
+export async function computePublicStats(
+  db: DB,
+  schema: DbSchema,
+  dialect: Dialect,
+  link: { id: string; clickCount: number },
+  useRollups: boolean,
+): Promise<PublicStats> {
+  const today = Math.floor(Date.now() / DAY_MS);
+  const start = new Date((today - 29) * DAY_MS);
+  const { clicks, clickRollups: r } = schema;
+  let byDay: { day: string; value: unknown }[];
+  let lists: NameCount[][];
+  if (useRollups) {
+    const total = sql<number>`coalesce(sum(${r.count}), 0)`;
+    const base = and(eq(r.linkId, link.id), eq(r.isBot, false), ne(r.source, "tap"), gte(r.bucket, start.getTime() / HOUR_MS)) as SQL;
+    const day = dayBucket("sqlite", sql`${r.bucket} * 3600`);
+    [byDay, ...lists] = await Promise.all([
+      db.select({ day, value: total }).from(r).where(base).groupBy(day),
+      topListRollup(db, r, base, r.country, 5),
+      topListRollup(db, r, base, r.referrerDomain, 5),
+      topListRollup(db, r, base, r.deviceType, 3),
+    ]);
+  } else {
+    const base = and(
+      eq(clicks.linkId, link.id),
+      sql`${clicks.isBot} is not true`,
+      notTap(clicks.source),
+      gte(clicks.createdAt, start),
+    ) as SQL;
+    const day = dayBucket(dialect, sql`${clicks.createdAt}`);
+    [byDay, ...lists] = await Promise.all([
+      db.select({ day, value: count() }).from(clicks).where(base).groupBy(day),
+      topList(db, clicks, base, clicks.country, 5),
+      topList(db, clicks, base, clicks.referrer, 50),
+      topList(db, clicks, base, clicks.deviceType, 3),
+    ]);
+    const hosts = new Map<string, number>();
+    for (const x of lists[1]) {
+      let host: string;
+      try {
+        host = new URL(x.name).hostname.replace(/^www\./, "");
+      } catch {
+        continue;
+      }
+      hosts.set(host, (hosts.get(host) ?? 0) + x.count);
+    }
+    lists[1] = [...hosts].map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count).slice(0, 5);
+  }
+  const counts = new Map(byDay.map((d) => [d.day, Number(d.value)] as const));
+  return {
+    total: link.clickCount,
+    days: Array.from({ length: 30 }, (_, i) => counts.get(new Date((today - 29 + i) * DAY_MS).toISOString().slice(0, 10)) ?? 0),
+    countries: lists[0],
+    referrers: lists[1],
+    devices: lists[2],
   };
 }

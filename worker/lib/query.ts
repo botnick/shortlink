@@ -1,4 +1,4 @@
-import { type SQL, or, sql } from "drizzle-orm";
+import { type AnyColumn, type SQL, or, sql } from "drizzle-orm";
 import type { Dialect } from "../db";
 
 /**
@@ -43,4 +43,25 @@ export function timeBucket(
     };
   }
   return { expr: dayBucket(dialect, col), granularity: "day" };
+}
+
+/** `col IN (ids)` with a single bound parameter: D1 allows only 100 per query. */
+export function idIn(dialect: Dialect, col: AnyColumn, ids: string[]): SQL {
+  const list = JSON.stringify(ids);
+  return dialect === "sqlite"
+    ? sql`${col} in (select value from json_each(${list}))`
+    : sql`${col} in (select value::uuid from jsonb_array_elements_text(${list}::jsonb))`;
+}
+
+/** Weekday (0 = Sunday) and hour of a timestamp, in UTC. */
+export function weekHour(dialect: Dialect, col: SQL): SQL<string> {
+  return dialect === "sqlite"
+    ? sql<string>`strftime('%w %H', ${col}, 'unixepoch')`
+    : sql<string>`to_char(${col} at time zone 'UTC', 'D HH24')`;
+}
+
+export function parseWeekHour(dialect: Dialect, v: string): { day: number; hour: number } {
+  const [d, h] = v.split(" ").map(Number);
+  // Postgres counts from 1 (Sunday), SQLite from 0.
+  return { day: dialect === "sqlite" ? d : d - 1, hour: h };
 }

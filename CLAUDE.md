@@ -15,6 +15,9 @@ npm run db:migrate           # apply Postgres migrations (reads .dev.vars direct
 npm run db:migrate:d1        # apply D1 migrations --remote (resolves the auto-provisioned id)
 DBURL=… npm run test:e2e     # full-API integration test against a THROWAWAY Postgres
 npm run test:routing         # pure unit test: redirect precedence (country → OS → destination)
+npm run test:organise        # rules, bulk edits, import/export, "+" page, history (live server, empty DB)
+npm run test:import          # pure unit test: CSV files of other shorteners
+npm run openapi              # rewrite public/openapi.json after changing a validator or API route
 npm run test:i18n            # every UI phrase has a Thai translation
 npm run test:sharing         # link pages, shared projects, reset links (live server, empty DB)
 npm run test:ai              # pure unit test: AI assistant response parsing / injection guards
@@ -60,7 +63,9 @@ There is no lint script. Verify backend behavior with `curl` against the dev ser
 - **Migrations only add.** The deploy updates D1 before the new code is live, so the old Worker runs on
   the new schema for a moment. Never drop or rename a column in the same release that stops using it.
 - **Every URL a visitor can be sent to goes through the blocklist**, on create AND update: destination,
-  country rules, device links, A/B variants, fallback.
+  rules, country rules, device links, A/B variants, page buttons, fallback, domain redirects.
+- **D1 allows 100 bound parameters per query and 1,000 queries per request (free plan).** For a list of
+  ids use `idIn()` (`worker/lib/query.ts`), never `inArray` or a query per row.
 - **Server-side fetches** use `publicFetchUrl()` (`worker/lib/social.ts`) and `redirect: "manual"`.
 - **QR codes encode `qrTarget(shortUrl)`** (`?qr=1`), never the bare short URL, or scans count as clicks.
 - **UI text goes through `tr()` / `trx()`** (`src/i18n`): the English text is the key, `{0}` marks a value.
@@ -107,12 +112,12 @@ Route registration order matters:
 Slugs are unique **per domain** (`coalesce(domain_id, sentinel), slug` unique index), so the same
 back-half can exist on the default host and on each verified custom domain:
 
-`resolveScope(host)` (KV `dhost:<host>`) → KV `link:<domainId|_>:<slug>` → on miss,
+`resolveScope(host)` (KV `dhost2:<host>`, which also holds the domain's own redirects) → KV `link:<domainId|_>:<slug>` → on miss,
 `findLinkRow` checks live links then `link_aliases` (Bitly-style: editing a back-half retires the
 old (domain, slug) to an alias that keeps redirecting; changes are capped per link, admin-set).
 Response is always `302` + `Cache-Control: private, no-store` (deliberately NOT a cacheable 301 —
 guarantees complete analytics and instant destination edits). Per-OS deep links resolve from the
-cached payload (`pickTarget`: country rule → device link → A/B split → destination). `closedReason`
+cached payload (`ruleTarget`: the first matching smart rule; then `pickTarget`: country rule → device link → A/B split → destination). `closedReason`
 checks schedule, expiry and click limit first; the limit is an exact per-link counter in the
 `RateLimiter` Durable Object (`worker/lib/clickCap.ts`). Clicks log via `waitUntil`, never on the response path;
 bot traffic (`isBotUA`) is recorded with `is_bot` but excluded from every stat and the
@@ -158,10 +163,14 @@ table read via `getAllSettings` — adding settings needs no migration.
 
 ### Hourly cron, webhooks, dead links
 
-`scheduled()` runs hourly: `checkLinkHealth` and `retryWebhooks` every time, cleanup jobs only in the
+`scheduled()` runs hourly: `checkLinkHealth` and `retryWebhooks` every time, `weeklySummary` on Mondays, cleanup jobs only in the
 03:00 UTC run. The free plan allows 50 outgoing requests per run, shared by both. `emit()`
 (`lib/webhooks.ts`) never throws and always runs in `waitUntil`; only failed deliveries are stored, and
 `link.clicked` is never retried.
+
+### Browser extension
+
+`extension/` is a plain Manifest V3 extension that calls `/api/v1` with an API key. No build step.
 
 ### Website
 

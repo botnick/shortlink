@@ -36,6 +36,7 @@ export const WEBHOOK_EVENTS = [
   "link.limit_reached",
   "link.dead",
   "link.recovered",
+  "summary.weekly",
 ] as const;
 /** `webhook.test` is only ever sent by the "Send test" button. */
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | "webhook.test";
@@ -72,12 +73,46 @@ export function qrTarget(shortUrl: string): string {
 /** Variant id recorded for visitors who got the link's own `destination`. */
 export const MAIN_VARIANT = "main";
 
-/** One button on a link page. `id` is stable so its taps survive a reorder. */
+/** Send matching visitors somewhere else. Every condition that is set must match;
+ *  the first matching rule wins, ahead of country and device routing. */
+export interface LinkRule {
+  url: string;
+  /** ISO-3166 alpha-2 codes; any of them. */
+  countries?: string[];
+  devices?: ("ios" | "android" | "desktop")[];
+  /** Lowercase; "th" matches th-TH too. Only the browser's first choice counts. */
+  languages?: string[];
+  /** A parameter in the short link's own query; an empty value matches any. */
+  query?: { key: string; value: string };
+  /** Local time in the IANA zone `tz`: "HH:MM" from (included) to (excluded), on
+   *  `days` (0 = Sunday). A `from` later than `to` runs past midnight. */
+  time?: { from?: string; to?: string; days?: number[]; tz: string };
+}
+
+export const MAX_RULES = 10;
+
+/** One line on a link page. `id` is stable so its taps survive a reorder. */
 export interface PageItem {
   id: string;
   label: string;
+  /** "" for a heading or a text. */
   url: string;
+  /** Absent = a button. */
+  kind?: "heading" | "text";
 }
+
+/** Details behind a page's "save contact" button (a vCard). */
+export interface PageContact {
+  /** The button's text. */
+  label: string;
+  name: string;
+  org?: string;
+  phone?: string;
+  email?: string;
+}
+
+/** The item id used for the "save contact" button. */
+export const CONTACT_ITEM = "contact";
 
 /** A page of buttons shown at a short link instead of redirecting. */
 export interface LinkPage {
@@ -87,6 +122,7 @@ export interface LinkPage {
   /** Button color, #rrggbb. */
   color: string;
   items: PageItem[];
+  contact?: PageContact;
 }
 
 export const MAX_PAGE_ITEMS = 25;
@@ -126,6 +162,16 @@ export interface LinkDTO {
   geoRules: GeoRule[];
   /** Extra A/B destinations; empty = no split test. */
   variants: LinkVariant[];
+  /** Conditional destinations, checked before country and device routing. */
+  rules: LinkRule[];
+  /** Pass the short link's query parameters on to the destination. */
+  forwardQuery: boolean;
+  /** Anyone can see this link's totals at `<short link>+`. */
+  publicStats: boolean;
+  /** Private note, shown only to people who can see the link here. */
+  note: string | null;
+  /** Hidden from the list; still redirects. */
+  archived: boolean;
   /** Set when this link shows a page of buttons instead of redirecting. */
   page: LinkPage | null;
   /** False for a viewer in someone else's project. */
@@ -172,6 +218,23 @@ export interface LinkAliasDTO {
   domain: string | null;
   shortUrl: string;
   createdAt: string;
+}
+
+/** One change to a link: who did it and which settings it touched. */
+export interface LinkEventDTO {
+  action: "updated" | "paused" | "activated" | "archived" | "restored" | "moved" | "tagged";
+  fields: string[];
+  /** Set when the destination changed. */
+  from: string | null;
+  to: string | null;
+  by: string | null;
+  at: string;
+}
+
+export interface UtmTemplateDTO {
+  id: string;
+  name: string;
+  params: Partial<Record<"source" | "medium" | "campaign" | "term" | "content", string>>;
 }
 
 export interface LinkAliasListDTO {
@@ -242,6 +305,10 @@ export interface StatsDTO {
   /** Time-series bucket size: hourly for the 24h view, daily otherwise. */
   granularity: "hour" | "day";
   createdAt: string;
+  /** Clicks in the period just before this one; null for "all". */
+  previousClicks: number | null;
+  /** Clicks per weekday (0 = Sunday) and hour, both in UTC. */
+  heatmap: { day: number; hour: number; count: number }[];
   totalClicks: number;
   uniqueVisitors: number;
   /** False in rollup logging mode — aggregates don't carry per-visitor hashes,
@@ -468,6 +535,12 @@ export interface SettingsDTO {
   /** Reset mails sent per day at most, to stay inside a free mail plan. */
   emailDailyLimit: number;
   webhooksEnabled: boolean;
+  /** Adding "+" to a short link shows where it leads. */
+  linkPreviewEnabled: boolean;
+  /** Where unknown short links on the main address go; "" = the not-found page. */
+  notFoundUrl: string;
+  /** Days of link change history to keep (0 = forever). */
+  historyDays: number;
   maxWebhooksPerUser: number;
   /** Editable copy for the worker-served branded pages. */
   brandCopy: BrandCopy;
@@ -513,6 +586,10 @@ export interface AppConfigDTO {
   passwordResetEnabled: boolean;
   /** Show a "you're leaving to …" interstitial before redirecting. */
   safetyInterstitial: boolean;
+  /** Adding "+" to a short link shows where it leads. */
+  linkPreviewEnabled: boolean;
+  /** Where unknown short links on the main address go; "" = the not-found page. */
+  notFoundUrl: string;
 }
 
 /** A destination URL's own metadata, for the rich link-preview card. */
@@ -550,6 +627,9 @@ export interface DomainDTO {
   status: string; // "pending" | "verified" | "active"
   mode: "dns" | "saas";
   records: DomainDnsRecord[];
+  /** Where the bare domain goes, and where unknown addresses on it go. */
+  rootUrl: string | null;
+  notFoundUrl: string | null;
   verifiedAt: string | null;
   createdAt: string;
 }

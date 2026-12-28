@@ -49,6 +49,12 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 
 <img src="docs/images/country-routing-link-editor.webp" alt="Short link editor with country routing rules for Germany, France and Japan" width="100%">
 
+### Smart rules for language, time and campaign
+
+Send Thai speakers to a Thai page during office hours, or newsletter readers to their own offer.
+
+<img src="docs/images/smart-link-rules.webp" alt="Smart rules on a short link: browser language with office hours, and a newsletter parameter" width="70%">
+
 ### Works on your phone
 
 <p align="center">
@@ -60,10 +66,22 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 ## Features
 
 - **Links** — random or custom back-halves, expiry, pause, tags + search, per-OS deep links
-  (iOS / Android / desktop), **per-country routing**, password-protected links, a UTM builder, and
-  bulk import (CSV, up to 500).
+  (iOS / Android / desktop), **per-country routing**, password-protected links, a UTM builder with saved templates,
+  and passing the visitor's own parameters on to the destination.
 - **Link pages** — one short address that opens a page of buttons, for a social bio or a printed QR.
-  Pick a picture, color and theme, and see how often each button is tapped. Works on your own domain.
+  Add headings, texts, mail and phone buttons and a save-to-contacts card, pick a picture, color and
+  theme, and see how often each button is tapped. Works on your own domain.
+- **Smart rules** — send people to another page by browser language, day and time, a parameter in the
+  link, device or country, in any combination.
+- **Look before you click** — add `+` to any short link to see where it goes. Switch on *Public totals*
+  and it shows the clicks too.
+- **Tidy up in bulk** — select links to tag, move, archive, switch off or delete; filter by status, sort
+  by clicks, add private notes, duplicate a link.
+- **Change history** — who changed what on each link, and when.
+- **Bring your links** — reads CSV exports from Bitly, Dub, Rebrandly, Short.io, YOURLS, Kutt and Shlink
+  as they are, and exports yours.
+- **Browser extension** — [shorten the open tab](extension/README.md) in Chrome, Edge or Brave, or drag
+  a bookmark button from the API keys page.
 - **Shared projects** — invite people to a project with a one-time link, as editors or viewers.
 - **English and Thai** — the whole app, picked from the browser and switchable at the top of every page.
 - **Installs on phones** — add it to the home screen; on Android, share a link from any app to shorten it.
@@ -73,7 +91,7 @@ One short link can open a German store page in Germany, the App Store on iPhone 
   clicks, and send late visitors to a fallback page.
 - **Dead-link check** — optional hourly job that marks links whose destination stopped working.
 - **Webhooks** — signed events for clicks, edits, click limits and dead links, to
-  [Discord or your own server](docs/WEBHOOKS.md).
+  [Discord or your own server](docs/WEBHOOKS.md), plus a weekly summary every Monday.
 - **Country routing** — send visitors from specific countries (ISO-3166) to different URLs; matched
   at the edge from `request.cf.country`, ahead of the per-OS targets. No extra service, no cost.
 - **AI link assistant** — optional one-click slug + social-card (title/description) suggestions from
@@ -160,6 +178,8 @@ claude mcp add --transport http shortlink https://go.yoursite.com/mcp \
   --header "Authorization: Bearer YOUR_API_KEY"
 ```
 
+Every endpoint is described in [`openapi.json`](public/openapi.json), which your own server also serves at `/openapi.json`. Load it into Postman, Insomnia or a client generator.
+
 ## Documentation
 
 | Doc | What's inside |
@@ -206,7 +226,11 @@ Yes, once an admin adds a [Resend](https://resend.com) key under **Admin → Set
 
 ### Can I import existing links?
 
-Yes, by CSV, up to 500 links at a time.
+Yes. Export a CSV from Bitly, Dub, Rebrandly, Short.io, YOURLS, Kutt or Shlink and choose **Import** on the dashboard. Addresses, tags and titles come along when they are in the file.
+
+### What happens when someone opens just my domain?
+
+On a custom domain, choose under **Domains** where the bare address goes, and where links that don't exist go.
 
 ## Scripts
 
@@ -223,6 +247,9 @@ Yes, by CSV, up to 500 links at a time.
 | `npm run test:captcha:attack` | Play the attacker against every human-check game and print pass rates |
 | `BASE=… SETUP_TOKEN=… npm run test:links` | Schedule, limit, A/B and QR tests against a dev server with an **empty** database |
 | `BASE=… SETUP_TOKEN=… npm run test:sharing` | Link pages, shared projects and reset links, against a dev server with an **empty** database |
+| `BASE=… SETUP_TOKEN=… npm run test:organise` | Rules, bulk edits, import, export and history, against a dev server with an **empty** database |
+| `npm run test:import` | CSV files of other shorteners |
+| `npm run openapi` | Rewrite the API reference from the validators |
 | `npm run test:i18n` | Every phrase in the app has a Thai translation |
 | `DBURL=… npm run test:e2e` | Full-API integration test against a **throwaway** Postgres |
 

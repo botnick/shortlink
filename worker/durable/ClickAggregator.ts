@@ -58,7 +58,7 @@ export class ClickAggregator {
         clip(p.get("os"), 40),
         clip(p.get("device"), 24),
         p.get("bot") === "1" ? "1" : "0",
-        p.get("source") === "qr" ? "qr" : "",
+        ["qr", "tap"].includes(p.get("source") ?? "") ? (p.get("source") as string) : "",
         clip(p.get("variant"), 12),
       ].join(SEP);
 
@@ -85,7 +85,8 @@ export class ClickAggregator {
       // Tallies written before source/variant existed have 7 fields.
       const [bucket, country, ref, browser, os, device, bot, source = "", variant = ""] = key.slice(PREFIX.length).split(SEP);
       const isBot = bot === "1";
-      if (!isBot) humanTotal += n;
+      // Taps on a link page are listed on their own; the visit is already counted.
+      if (!isBot && source !== "tap") humanTotal += n;
       stmts.push(
         this.env.DB.prepare(
           `INSERT INTO click_rollups

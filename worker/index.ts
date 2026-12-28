@@ -35,15 +35,21 @@ import { purgeOldClicks } from "./lib/clicksRetention";
 import { purgeHumanRecords } from "./lib/captcha/store";
 import { handleMcp } from "./mcp";
 import { getCachedPublicConfig, shortOrigin } from "./lib/appconfig";
-import { interstitialPage, linkErrorPage, passwordPage } from "./lib/brandPages";
+import { interstitialPage, linkErrorPage, linkInfoPage, passwordPage } from "./lib/brandPages";
 import { getCachedLink, pickTarget, putCachedLink, splitBucket, type CachedLink } from "./lib/cache";
 import { clickAllowed } from "./lib/clickCap";
-import { qrTarget, type WebhookEvent } from "@shared/types";
+import { CONTACT_ITEM, qrTarget, type WebhookEvent } from "@shared/types";
 import { emit, retryWebhooks } from "./lib/webhooks";
 import { checkLinkHealth } from "./lib/linkHealth";
 import webhookRoutes from "./routes/webhooks";
+import utmRoutes from "./routes/utm";
+import { computePublicStats } from "./routes/stats";
+import { forwardParams, ruleTarget, visitorParams } from "./lib/rules";
+import { purgeLinkHistory } from "./lib/linkHistory";
+import { weeklySummary } from "./lib/weekly";
 import securityRoutes from "./routes/security";
-import { bioPageHtml } from "@shared/bioPage";
+import { bioPageHtml, contactCard } from "@shared/bioPage";
+import type { PublicStats } from "@shared/linkInfoPage";
 import type { LinkErrorKind } from "@shared/brandPages";
 import { cachePayload } from "./lib/linkCache";
 import { buildShortUrl, findLinkRow, resolveScope } from "./lib/domainScope";
@@ -114,6 +120,7 @@ api.route("/domains", domainRoutes);
 api.route("/projects", projectRoutes);
 api.route("/projects", projectTeamRoutes);
 api.route("/keys", keyRoutes);
+api.route("/utm-templates", utmRoutes);
 api.route("/account/security", securityRoutes);
 api.route("/account", accountRoutes);
 api.route("/webhooks", webhookRoutes);
@@ -206,7 +213,7 @@ app.post("/api/unlock/:slug", async (c) => {
     const closed = await closedReason(c, link, "peek");
     if (closed) return endOfLink(c, link, closed);
     if (l.passwordHash && !(await verifyPassword(password, l.passwordHash, c.env.SESSION_SECRET))) {
-      return passwordPage(c, slug, "Incorrect password. Try again.", passQuery(c));
+      return passwordPage(c, slug, "Incorrect password. Try again.", passQuery(c, link));
     }
     return await forward(c, link);
   } finally {
@@ -313,9 +320,18 @@ app.get("/qr/:file", async (c) => {
   }
 });
 
+// A custom domain's bare address can point somewhere of its own.
+app.get("/", async (c) => {
+  const scope = await resolveScope(c, c.req.header("host"));
+  return scope.rootUrl ? redirectTo(scope.rootUrl) : serveAssets(c);
+});
+
 // --- Redirect hot path ------------------------------------------------------
 app.get("/:slug", async (c) => {
-  const slug = c.req.param("slug");
+  const path = c.req.param("slug");
+  // "+" after a short link asks where it goes instead of going there.
+  const asking = path.endsWith("+");
+  const slug = asking ? path.slice(0, -1) : path;
   // Only well-formed, non-reserved slugs get a DB lookup. Everything else —
   // app routes, /favicon.ico, and dev module paths like /@react-refresh — is an asset.
   if (!isValidCustomSlug(slug)) return serveAssets(c);
@@ -331,7 +347,7 @@ app.get("/:slug", async (c) => {
   // Social crawlers (FB/X/IG/Slack/…) get an OG-tagged preview instead of the
   // redirect, so a shared link can show a branded card. Bots don't run JS and
   // aren't counted as clicks; humans always fall through to the fast path.
-  if (isCrawler(c.req.header("user-agent") ?? null)) {
+  if (!asking && isCrawler(c.req.header("user-agent") ?? null)) {
     try {
       const preview = await serveSocialPreview(c, scope.domainId, slug);
       if (preview) return preview;
@@ -362,11 +378,26 @@ app.get("/:slug", async (c) => {
     }
   }
 
-  if (!cached) return linkErrorPage(c, "not-found");
+  if (!cached) {
+    const elsewhere = scope.domainId ? scope.notFoundUrl : (await getCachedPublicConfig(c.env)).notFoundUrl;
+    return elsewhere && !asking ? redirectTo(elsewhere) : linkErrorPage(c, "not-found");
+  }
+  if (asking) return linkInfo(c, slug, cached);
 
   // A button on a link page. The visit that showed the page already passed the
   // password and used up a click, so neither is asked for again here.
-  const button = cached.page?.items.find((i) => i.id === c.req.query("b"));
+  const tapped = c.req.query("b");
+  if (cached.page?.contact && tapped === CONTACT_ITEM) {
+    const shut = await closedReason(c, { ...cached, maxClicks: null }, "peek");
+    if (shut) return endOfLink(c, cached, shut);
+    c.executionCtx.waitUntil(logClick(c, cached.id, CONTACT_ITEM, "tap"));
+    return c.body(contactCard(cached.page.contact), 200, {
+      "content-type": "text/vcard; charset=utf-8",
+      "content-disposition": 'attachment; filename="contact.vcf"',
+      "cache-control": "private, no-store",
+    });
+  }
+  const button = cached.page?.items.find((i) => i.id === tapped && !i.kind);
   if (button) {
     const shut = await closedReason(c, { ...cached, maxClicks: null }, "peek");
     if (shut) return endOfLink(c, cached, shut);
@@ -382,7 +413,7 @@ app.get("/:slug", async (c) => {
 
   // Password-gated links: show the unlock prompt instead of forwarding. The
   // click is counted on a successful unlock (in /api/unlock), not here.
-  if (cached.hasPassword) return passwordPage(c, slug, undefined, passQuery(c));
+  if (cached.hasPassword) return passwordPage(c, slug, undefined, passQuery(c, cached));
 
   // Optional link-safety interstitial: confirm before forwarding to an external
   // site. The toggle is read from the 30s-memoised public config (no per-redirect
@@ -399,14 +430,63 @@ app.get("/:slug", async (c) => {
       } catch {
         // non-URL destination → show it as-is
       }
-      return interstitialPage(c, slug, host, passQuery(c));
+      return interstitialPage(c, slug, host, passQuery(c, cached));
     }
   }
   return forward(c, cached);
 });
 
-/** The QR marker, kept while a visitor passes the password or safety page. */
-const passQuery = (c: AppContext) => (c.req.query("qr") === "1" ? "qr=1" : "");
+/** What to keep while a visitor passes the password or safety page: the QR marker,
+ *  and their own parameters when this link forwards or tests them. */
+function passQuery(c: AppContext, link: CachedLink): string {
+  const query = new URL(c.req.url).searchParams;
+  const keep = link.forwardQuery || link.rules?.some((r) => r.query) ? visitorParams(query) : new URLSearchParams();
+  if (query.get("qr") === "1") keep.set("qr", "1");
+  return keep.toString().slice(0, 2000);
+}
+
+/** Totals change by the click but nobody needs them to the second: one set of
+ *  queries per link every five minutes, however many people look. */
+async function publicStatsOf(c: AppContext, linkId: string): Promise<PublicStats | null> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`https://public-stats.internal/${linkId}`);
+  const hit = await cache.match(key).catch(() => undefined);
+  if (hit) return hit.json<PublicStats>();
+  const { db, schema, dialect, close } = getDbHandle(c.env);
+  try {
+    const { links } = schema;
+    const [row] = await db.select({ id: links.id, clickCount: links.clickCount }).from(links).where(eq(links.id, linkId)).limit(1);
+    if (!row) return null;
+    const rollup = dialect === "sqlite" && clickLoggingModeFrom(await getCachedSettings(db, schema)) === "rollup";
+    const stats = await computePublicStats(db, schema, dialect, row, rollup);
+    c.executionCtx.waitUntil(
+      cache.put(key, Response.json(stats, { headers: { "cache-control": "public, max-age=300" } })).catch(() => {}),
+    );
+    return stats;
+  } finally {
+    c.executionCtx.waitUntil(close());
+  }
+}
+
+/** The page behind "+". Never says more than following the link would, except
+ *  the totals, which the owner switches on per link. */
+async function linkInfo(c: AppContext, slug: string, link: CachedLink): Promise<Response> {
+  if (!link.publicStats && !(await getCachedPublicConfig(c.env)).linkPreviewEnabled) {
+    return linkErrorPage(c, "not-found");
+  }
+  const closed = await closedReason(c, link, "peek");
+  if (closed) return linkErrorPage(c, closed);
+  return linkInfoPage(c, {
+    slug,
+    destination: link.hasPassword || link.page ? null : link.destination,
+    pageTitle: link.hasPassword ? null : (link.page?.title ?? null),
+    varies: Boolean(
+      !link.hasPassword &&
+        (link.rules?.length || link.geoRules?.length || link.variants?.length || link.iosUrl || link.androidUrl || link.desktopUrl),
+    ),
+    stats: link.publicStats ? await publicStatsOf(c, link.id) : null,
+  });
+}
 
 /** Why a link can't be opened right now, or null when it can. */
 async function closedReason(
@@ -460,15 +540,30 @@ function tellOwner(c: AppContext, link: CachedLink, type: WebhookEvent, data: Re
   );
 }
 
-/** Country rule > device link > A/B split > destination. */
+/** Rule > country > device link > A/B split > destination. */
 async function targetFor(c: AppContext, link: CachedLink) {
   const { os, deviceType } = parseUserAgent(c.req.header("user-agent") ?? null);
+  const country = getCountry(c);
+  const query = link.rules || link.forwardQuery ? new URL(c.req.url).searchParams : null;
+  const finish = (t: { url: string; variant: string | null }) =>
+    link.forwardQuery && query ? { ...t, url: forwardParams(t.url, query) } : t;
+  if (link.rules && query) {
+    const url = ruleTarget(link.rules, {
+      country,
+      os,
+      deviceType,
+      languages: c.req.header("accept-language") ?? null,
+      query,
+      now: new Date(),
+    });
+    if (url) return finish({ url, variant: null });
+  }
   let bucket = 0;
   if (link.variants?.length) {
     const visitor = await hashIp(getClientIp(c), c.env.SESSION_SECRET);
     bucket = splitBucket(`${link.id}:${visitor ?? crypto.randomUUID()}`);
   }
-  return pickTarget(link, getCountry(c), os, deviceType, bucket);
+  return finish(pickTarget(link, country, os, deviceType, bucket));
 }
 
 /** Take the click, log it off the response path, and redirect. */
@@ -797,6 +892,7 @@ export default {
   ): Promise<void> {
     ctx.waitUntil(checkLinkHealth(env));
     ctx.waitUntil(retryWebhooks(env));
+    ctx.waitUntil(weeklySummary(env, new Date(event.scheduledTime)));
     // The trigger is hourly for the two jobs above; housekeeping stays once a day.
     if (new Date(event.scheduledTime).getUTCHours() !== 3) return;
     ctx.waitUntil(cleanupUnverifiedDomains(env));
@@ -804,6 +900,7 @@ export default {
     ctx.waitUntil(purgeExpiredHumanRecords(env));
     ctx.waitUntil(purgeOldClicks(env));
     ctx.waitUntil(purgeOneTimeLinks(env));
+    ctx.waitUntil(purgeLinkHistory(env));
   },
 };
 

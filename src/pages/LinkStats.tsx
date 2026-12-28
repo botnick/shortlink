@@ -29,10 +29,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { formatDate, formatNumber, timeAgo } from "@/lib/format";
 import type { ActivityDTO, ActivityItemDTO, LinkDTO, LinkPage, NameCount, StatsDTO } from "@shared/types";
-import { MAIN_VARIANT } from "@shared/types";
+import { CONTACT_ITEM, MAIN_VARIANT } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { BackLink } from "@/components/BackLink";
 import {
@@ -44,6 +44,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "@/i18n";
 import { CopyButton } from "@/components/CopyButton";
+import { ClickHeatmap } from "@/components/ClickHeatmap";
+import { LinkHistory } from "@/components/LinkHistory";
+import { useConfirm } from "@/components/ConfirmProvider";
 
 const BRAND = "var(--color-primary)";
 type Range = "24h" | "7d" | "30d" | "90d" | "all";
@@ -261,6 +264,7 @@ export function LinkStats() {
               label={tr("Total clicks")}
               value={stats?.totalClicks}
               loading={loading}
+              previous={stats?.previousClicks}
             />
             <StatCard
               icon={<Users className="size-4" />}
@@ -278,7 +282,7 @@ export function LinkStats() {
           </div>
 
           {stats && link?.page && <ButtonTaps stats={stats} page={link.page} />}
-          {stats && link && <SplitResults stats={stats} link={link} />}
+          {stats && link && <SplitResults stats={stats} link={link} onEnded={setLink} />}
           {stats && <ClickCount stats={stats} />}
 
           <Card>
@@ -312,6 +316,8 @@ export function LinkStats() {
             </CardContent>
           </Card>
 
+          {stats && !loading && <ClickHeatmap stats={stats} />}
+
           {stats?.uniquesTracked === false ? (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">{tr("Live activity isn’t available in rollup logging mode — clicks are aggregated hourly. Totals and breakdowns above stay accurate.")}</CardContent>
@@ -319,6 +325,7 @@ export function LinkStats() {
           ) : (
             <RecentActivity items={activity} />
           )}
+          {id && <LinkHistory linkId={id} />}
         </div>
       )}
 
@@ -363,6 +370,7 @@ function StatCard({
   value,
   loading,
   unavailable,
+  previous,
 }: {
   icon: ReactNode;
   label: string;
@@ -370,6 +378,8 @@ function StatCard({
   loading: boolean;
   /** Metric isn't tracked in the current mode (e.g. uniques under rollup) → "—". */
   unavailable?: boolean;
+  /** The same number for the period before; null when there is none. */
+  previous?: number | null;
 }) {
   return (
     <Card>
@@ -389,7 +399,17 @@ function StatCard({
           ) : loading || value === undefined ? (
             <Skeleton className="mt-1 h-7 w-16" />
           ) : (
-            <div className="text-2xl font-bold tabular-nums">{formatNumber(value)}</div>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-2xl font-bold tabular-nums">{formatNumber(value)}</span>
+              {previous ? (
+                <span
+                  className={value >= previous ? "text-xs font-medium text-emerald-600" : "text-xs font-medium text-amber-600"}
+                  title={tr("{0} in the period before", { 0: formatNumber(previous) })}
+                >
+                  {value >= previous ? "+" : "−"}{Math.abs(Math.round(((value - previous) / previous) * 100))}%
+                </span>
+              ) : null}
+            </div>
           )}
         </div>
       </CardContent>
@@ -438,10 +458,13 @@ function ClickCount({ stats }: { stats: StatsDTO }) {
 function ButtonTaps({ stats, page }: { stats: StatsDTO; page: LinkPage }) {
   const taps = (id: string) => stats.taps.find((t) => t.name === id)?.count ?? 0;
   const gone = stats.taps
-    .filter((t) => !page.items.some((i) => i.id === t.name))
+    .filter((t) => !page.items.some((i) => i.id === t.name) && !(page.contact && t.name === CONTACT_ITEM))
     .reduce((n, t) => n + t.count, 0);
+  // Mail and phone buttons open straight from the page, so there is no count.
+  const counted = page.items.filter((i) => !i.kind && !/^(mailto|tel):/i.test(i.url));
   const rows = [
-    ...page.items.map((i) => ({ id: i.id, label: i.label, title: i.url, count: taps(i.id) })),
+    ...(page.contact ? [{ id: CONTACT_ITEM, label: page.contact.label, title: "", count: taps(CONTACT_ITEM) }] : []),
+    ...counted.map((i) => ({ id: i.id, label: i.label, title: i.url, count: taps(i.id) })),
     ...(gone ? [{ id: "gone", label: tr("Removed buttons"), title: "", count: gone }] : []),
   ].sort((a, b) => b.count - a.count);
   const max = Math.max(1, ...rows.map((r) => r.count));
@@ -468,7 +491,23 @@ function ButtonTaps({ stats, page }: { stats: StatsDTO; page: LinkPage }) {
 
 /** Clicks per A/B destination. Shown while a test runs, and afterwards for as long
  *  as the range still holds its clicks. */
-function SplitResults({ stats, link }: { stats: StatsDTO; link: LinkDTO }) {
+function SplitResults({ stats, link, onEnded }: { stats: StatsDTO; link: LinkDTO; onEnded: (l: LinkDTO) => void }) {
+  const confirm = useConfirm();
+  async function keep(url: string) {
+    const ok = await confirm({
+      title: tr("End the test?"),
+      description: tr("Everyone will go to {0}. The results so far stay here.", { 0: url }),
+      confirmLabel: tr("End the test"),
+    });
+    if (!ok) return;
+    try {
+      const r = await api.patch<{ link: LinkDTO }>(`/links/${link.id}`, { destination: url, variants: [] });
+      onEnded(r.link);
+      toast.success(tr("Test ended"));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
+    }
+  }
   if (link.variants.length === 0 && stats.variants.length === 0) return null;
   const mainShare = 100 - link.variants.reduce((n, v) => n + v.weight, 0);
   const rows = [
@@ -490,12 +529,15 @@ function SplitResults({ stats, link }: { stats: StatsDTO; link: LinkDTO }) {
           return (
             <div key={r.id} className="relative overflow-hidden rounded">
               <div className="absolute inset-y-0 left-0 bg-primary/10" style={{ width: `${pct}%` }} />
-              <div className="relative flex items-center gap-3 px-2 py-1.5 text-sm">
-                <span className="min-w-0 flex-1 truncate" title={r.url}>{r.url}</span>
+              <div className="relative flex flex-wrap items-center gap-x-3 px-2 py-1.5 text-sm">
+                <span className="min-w-0 flex-1 truncate max-sm:basis-full" title={r.url}>{r.url}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {pct}%{r.weight !== null && tr(" (set to {0}%)", { 0: r.weight })}
                 </span>
                 <span className="w-12 shrink-0 text-right font-medium tabular-nums">{formatNumber(r.clicks)}</span>
+                {link.canEdit && r.weight !== null && (
+                  <Button size="sm" variant="ghost" className="-my-1 min-h-9 shrink-0" onClick={() => void keep(r.url)}>{tr("Keep this one")}</Button>
+                )}
               </div>
             </div>
           );
@@ -725,6 +767,15 @@ function Share({ link }: { link: LinkDTO }) {
               <QrCode />{" "}{tr("QR code")}</RouterLink>
           </Button>
         </div>
+        {link.publicStats && (
+          <div className="space-y-1.5 border-t pt-4">
+            <p className="text-sm text-muted-foreground">{tr("Public totals: anyone with this address can see the clicks.")}</p>
+            <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2">
+              <a href={`${shortUrl}+`} target="_blank" rel="noreferrer" className="flex-1 truncate pl-1 text-sm hover:underline">{shortUrl}+</a>
+              <CopyButton value={`${shortUrl}+`} label={tr("Copy")} variant="secondary" />
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

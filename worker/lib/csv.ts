@@ -3,7 +3,10 @@
  *  file opens cleanly in Excel/Sheets as well as on Unix. */
 function cell(value: unknown): string {
   if (value === null || value === undefined) return "";
-  const s = String(value);
+  let s = String(value);
+  // Referrers come from visitors. A cell starting like a formula would run in
+  // Excel, so it gets the apostrophe spreadsheets read as "this is text".
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

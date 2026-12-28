@@ -1,0 +1,2157 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "Shortlink API",
+  "version": "1",
+  "description": "Create and manage short links. Make a key on the API keys page and send it as `Authorization: Bearer sk_…`.",
+  "license": {
+   "name": "MIT",
+   "url": "https://github.com/botnick/shortlink/blob/main/LICENSE"
+  }
+ },
+ "servers": [
+  {
+   "url": "/api/v1"
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "tags": [
+  {
+   "name": "Links"
+  },
+  {
+   "name": "Analytics"
+  },
+  {
+   "name": "Projects"
+  },
+  {
+   "name": "Domains"
+  }
+ ],
+ "paths": {
+  "/links": {
+   "get": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "listLinks",
+    "summary": "List links",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Search address, destination, note and tags",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tag",
+      "in": "query",
+      "description": "Only links with exactly this tag",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "projectId",
+      "in": "query",
+      "description": "Only this project",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "query",
+      "description": "Exactly this back-half",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "host",
+      "in": "query",
+      "description": "With `slug`: the domain, or `default`",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "destination",
+      "in": "query",
+      "description": "Exactly this destination",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "filter",
+      "in": "query",
+      "description": "Archived links are only listed with `archived`",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "active",
+        "paused",
+        "expired",
+        "dead",
+        "page",
+        "archived"
+       ]
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "description": "Newest first unless `clicks`",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "newest",
+        "clicks"
+       ]
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "description": "`nextCursor` of the page before",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "20 links per page",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "links": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Link"
+           }
+          },
+          "nextCursor": {
+           "type": "string",
+           "nullable": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "createLink",
+    "summary": "Create a link or a link page",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "page": {
+          "type": "object",
+          "properties": {
+           "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           },
+           "bio": {
+            "type": "string",
+            "maxLength": 300
+           },
+           "theme": {
+            "type": "string",
+            "enum": [
+             "auto",
+             "light",
+             "dark"
+            ]
+           },
+           "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+           },
+           "items": {
+            "minItems": 1,
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "pattern": "^[a-z0-9]{6,12}$"
+              },
+              "label": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              "url": {
+               "type": "string",
+               "maxLength": 2048
+              },
+              "kind": {
+               "type": "string",
+               "enum": [
+                "heading",
+                "text"
+               ]
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "url"
+             ]
+            }
+           },
+           "contact": {
+            "type": "object",
+            "properties": {
+             "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             },
+             "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             },
+             "org": {
+              "type": "string",
+              "maxLength": 80
+             },
+             "phone": {
+              "type": "string",
+              "maxLength": 30,
+              "pattern": "^[+0-9*#().\\-\\s]*$"
+             },
+             "email": {
+              "anyOf": [
+               {
+                "type": "string",
+                "enum": [
+                 ""
+                ]
+               },
+               {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+               }
+              ]
+             }
+            },
+            "required": [
+             "label",
+             "name"
+            ]
+           }
+          },
+          "required": [
+           "title",
+           "bio",
+           "theme",
+           "color",
+           "items"
+          ]
+         },
+         "iosUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "androidUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "desktopUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "geoRules": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "country": {
+             "type": "string",
+             "pattern": "^[A-Za-z]{2}$"
+            },
+            "url": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            }
+           },
+           "required": [
+            "country",
+            "url"
+           ]
+          }
+         },
+         "variants": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "pattern": "^[a-z0-9]{1,12}$"
+            },
+            "url": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            },
+            "weight": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 100
+            }
+           },
+           "required": [
+            "id",
+            "url",
+            "weight"
+           ]
+          }
+         },
+         "rules": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            },
+            "countries": {
+             "maxItems": 50,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+             }
+            },
+            "devices": {
+             "maxItems": 3,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "enum": [
+               "ios",
+               "android",
+               "desktop"
+              ]
+             }
+            },
+            "languages": {
+             "maxItems": 20,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8})*$"
+             }
+            },
+            "query": {
+             "type": "object",
+             "properties": {
+              "key": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 60
+              },
+              "value": {
+               "type": "string",
+               "maxLength": 200
+              }
+             },
+             "required": [
+              "key",
+              "value"
+             ]
+            },
+            "time": {
+             "type": "object",
+             "properties": {
+              "from": {
+               "type": "string",
+               "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "to": {
+               "type": "string",
+               "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "days": {
+               "maxItems": 7,
+               "type": "array",
+               "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+               }
+              },
+              "tz": {
+               "type": "string",
+               "maxLength": 64
+              }
+             },
+             "required": [
+              "tz"
+             ]
+            }
+           },
+           "required": [
+            "url"
+           ]
+          }
+         },
+         "forwardQuery": {
+          "type": "boolean"
+         },
+         "publicStats": {
+          "type": "boolean"
+         },
+         "note": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 500
+         },
+         "startsAt": {
+          "nullable": true,
+          "type": "string"
+         },
+         "maxClicks": {
+          "nullable": true,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+         },
+         "fallbackUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "password": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "slug": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{3,32}$"
+         },
+         "domainId": {
+          "nullable": true,
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         },
+         "tags": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 40
+          }
+         },
+         "expiresAt": {
+          "type": "string"
+         },
+         "previewMode": {
+          "type": "string",
+          "enum": [
+           "off",
+           "custom",
+           "destination"
+          ]
+         },
+         "ogTitle": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 120
+         },
+         "ogDescription": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 300
+         },
+         "ogImage": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 800000
+         },
+         "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "link": {
+           "$ref": "#/components/schemas/Link"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "409": {
+      "description": "The back-half is taken, or the link limit is reached",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "get": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "getLink",
+    "summary": "Get a link",
+    "responses": {
+     "200": {
+      "description": "The link",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "link": {
+           "$ref": "#/components/schemas/Link"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "updateLink",
+    "summary": "Change a link",
+    "description": "Only the fields you send change. A new `slug` or `domainId` keeps the old address working.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "page": {
+          "type": "object",
+          "properties": {
+           "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+           },
+           "bio": {
+            "type": "string",
+            "maxLength": 300
+           },
+           "theme": {
+            "type": "string",
+            "enum": [
+             "auto",
+             "light",
+             "dark"
+            ]
+           },
+           "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+           },
+           "items": {
+            "minItems": 1,
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "pattern": "^[a-z0-9]{6,12}$"
+              },
+              "label": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              "url": {
+               "type": "string",
+               "maxLength": 2048
+              },
+              "kind": {
+               "type": "string",
+               "enum": [
+                "heading",
+                "text"
+               ]
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "url"
+             ]
+            }
+           },
+           "contact": {
+            "type": "object",
+            "properties": {
+             "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             },
+             "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+             },
+             "org": {
+              "type": "string",
+              "maxLength": 80
+             },
+             "phone": {
+              "type": "string",
+              "maxLength": 30,
+              "pattern": "^[+0-9*#().\\-\\s]*$"
+             },
+             "email": {
+              "anyOf": [
+               {
+                "type": "string",
+                "enum": [
+                 ""
+                ]
+               },
+               {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+               }
+              ]
+             }
+            },
+            "required": [
+             "label",
+             "name"
+            ]
+           }
+          },
+          "required": [
+           "title",
+           "bio",
+           "theme",
+           "color",
+           "items"
+          ]
+         },
+         "iosUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "androidUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "desktopUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "geoRules": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "country": {
+             "type": "string",
+             "pattern": "^[A-Za-z]{2}$"
+            },
+            "url": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            }
+           },
+           "required": [
+            "country",
+            "url"
+           ]
+          }
+         },
+         "variants": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "pattern": "^[a-z0-9]{1,12}$"
+            },
+            "url": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            },
+            "weight": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 100
+            }
+           },
+           "required": [
+            "id",
+            "url",
+            "weight"
+           ]
+          }
+         },
+         "rules": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            },
+            "countries": {
+             "maxItems": 50,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+             }
+            },
+            "devices": {
+             "maxItems": 3,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "enum": [
+               "ios",
+               "android",
+               "desktop"
+              ]
+             }
+            },
+            "languages": {
+             "maxItems": 20,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8})*$"
+             }
+            },
+            "query": {
+             "type": "object",
+             "properties": {
+              "key": {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 60
+              },
+              "value": {
+               "type": "string",
+               "maxLength": 200
+              }
+             },
+             "required": [
+              "key",
+              "value"
+             ]
+            },
+            "time": {
+             "type": "object",
+             "properties": {
+              "from": {
+               "type": "string",
+               "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "to": {
+               "type": "string",
+               "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "days": {
+               "maxItems": 7,
+               "type": "array",
+               "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+               }
+              },
+              "tz": {
+               "type": "string",
+               "maxLength": 64
+              }
+             },
+             "required": [
+              "tz"
+             ]
+            }
+           },
+           "required": [
+            "url"
+           ]
+          }
+         },
+         "forwardQuery": {
+          "type": "boolean"
+         },
+         "publicStats": {
+          "type": "boolean"
+         },
+         "note": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 500
+         },
+         "startsAt": {
+          "nullable": true,
+          "type": "string"
+         },
+         "maxClicks": {
+          "nullable": true,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+         },
+         "fallbackUrl": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+         },
+         "password": {
+          "nullable": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "qrConfig": {
+          "nullable": true,
+          "type": "object",
+          "additionalProperties": {}
+         },
+         "slug": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{3,32}$"
+         },
+         "domainId": {
+          "nullable": true,
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         },
+         "tags": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 40
+          }
+         },
+         "isActive": {
+          "type": "boolean"
+         },
+         "archived": {
+          "type": "boolean"
+         },
+         "expiresAt": {
+          "nullable": true,
+          "type": "string"
+         },
+         "previewMode": {
+          "type": "string",
+          "enum": [
+           "off",
+           "custom",
+           "destination"
+          ]
+         },
+         "ogTitle": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 120
+         },
+         "ogDescription": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 300
+         },
+         "ogImage": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 800000
+         },
+         "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The link",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "link": {
+           "$ref": "#/components/schemas/Link"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "deleteLink",
+    "summary": "Delete a link and its clicks",
+    "responses": {
+     "200": {
+      "description": "Deleted"
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/bulk": {
+   "post": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "bulkEdit",
+    "summary": "Change up to 100 links at once",
+    "description": "Links you can't edit are skipped. Bulk changes send no webhooks.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "format": "uuid",
+           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+         },
+         "action": {
+          "type": "string",
+          "enum": [
+           "pause",
+           "activate",
+           "archive",
+           "restore",
+           "delete",
+           "tag",
+           "untag",
+           "move"
+          ]
+         },
+         "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+         },
+         "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         }
+        },
+        "required": [
+         "ids",
+         "action"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "How many links changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/import": {
+   "post": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "importLinks",
+    "summary": "Create up to 500 links at once",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "rows": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "destination": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 2048
+            },
+            "slug": {
+             "type": "string",
+             "pattern": "^[a-zA-Z0-9_-]{3,32}$"
+            },
+            "domainId": {
+             "nullable": true,
+             "type": "string",
+             "format": "uuid",
+             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "tags": {
+             "maxItems": 20,
+             "type": "array",
+             "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+             }
+            },
+            "note": {
+             "nullable": true,
+             "type": "string",
+             "maxLength": 500
+            }
+           },
+           "required": [
+            "destination"
+           ]
+          }
+         },
+         "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         }
+        },
+        "required": [
+         "rows"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Each row stands alone: what was created, and why the rest wasn't",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "created": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Link"
+           }
+          },
+          "errors": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "index": {
+              "type": "integer"
+             },
+             "destination": {
+              "type": "string"
+             },
+             "reason": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/export.csv": {
+   "get": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "exportLinks",
+    "summary": "Your links as CSV",
+    "parameters": [
+     {
+      "name": "projectId",
+      "in": "query",
+      "description": "Only this project",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "CSV",
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/{id}/stats": {
+   "get": {
+    "tags": [
+     "Analytics"
+    ],
+    "operationId": "linkStats",
+    "summary": "Totals and breakdowns",
+    "description": "Bot traffic is left out. Times are UTC.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "range",
+      "in": "query",
+      "description": "Period",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "24h",
+        "7d",
+        "30d",
+        "90d",
+        "all"
+       ],
+       "default": "7d"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Analytics",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Stats"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/{id}/activity": {
+   "get": {
+    "tags": [
+     "Analytics"
+    ],
+    "operationId": "linkActivity",
+    "summary": "The latest 20 clicks",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Clicks",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "at": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "browser": {
+              "type": "string"
+             },
+             "os": {
+              "type": "string"
+             },
+             "deviceType": {
+              "type": "string"
+             },
+             "referrer": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/{id}/clicks.csv": {
+   "get": {
+    "tags": [
+     "Analytics"
+    ],
+    "operationId": "exportClicks",
+    "summary": "Raw clicks as CSV",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "range",
+      "in": "query",
+      "description": "Period",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "24h",
+        "7d",
+        "30d",
+        "90d",
+        "all"
+       ],
+       "default": "7d"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "CSV",
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/links/{id}/history": {
+   "get": {
+    "tags": [
+     "Links"
+    ],
+    "operationId": "linkHistory",
+    "summary": "The latest 30 changes",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Changes",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "events": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "fields": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "from": {
+              "type": "string",
+              "nullable": true
+             },
+             "to": {
+              "type": "string",
+              "nullable": true
+             },
+             "by": {
+              "type": "string",
+              "nullable": true
+             },
+             "at": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/projects": {
+   "get": {
+    "tags": [
+     "Projects"
+    ],
+    "operationId": "listProjects",
+    "summary": "List projects",
+    "responses": {
+     "200": {
+      "description": "Projects",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "projects": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Project"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Projects"
+    ],
+    "operationId": "createProject",
+    "summary": "Create a project",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "color": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             ""
+            ]
+           },
+           {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+           }
+          ]
+         },
+         "logo": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 800000
+         },
+         "defaultDomainId": {
+          "nullable": true,
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "project": {
+           "$ref": "#/components/schemas/Project"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/projects/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "patch": {
+    "tags": [
+     "Projects"
+    ],
+    "operationId": "updateProject",
+    "summary": "Change a project",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "color": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             ""
+            ]
+           },
+           {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+           }
+          ]
+         },
+         "logo": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 800000
+         },
+         "defaultDomainId": {
+          "nullable": true,
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The project",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "project": {
+           "$ref": "#/components/schemas/Project"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  },
+  "/domains": {
+   "get": {
+    "tags": [
+     "Domains"
+    ],
+    "operationId": "listDomains",
+    "summary": "List custom domains",
+    "responses": {
+     "200": {
+      "description": "Domains",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "domains": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "hostname": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string"
+             },
+             "rootUrl": {
+              "type": "string",
+              "nullable": true
+             },
+             "notFoundUrl": {
+              "type": "string",
+              "nullable": true
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
+  "responses": {
+   "BadRequest": {
+    "description": "Something in the request isn't valid",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "Unauthorized": {
+    "description": "The key is missing or wrong",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "NotFound": {
+    "description": "No such thing, or it isn't yours",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "RateLimited": {
+    "description": "Too many requests",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    }
+   },
+   "Link": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "slug": {
+      "type": "string"
+     },
+     "shortUrl": {
+      "type": "string"
+     },
+     "destination": {
+      "type": "string"
+     },
+     "domain": {
+      "type": "string",
+      "nullable": true
+     },
+     "projectId": {
+      "type": "string",
+      "nullable": true
+     },
+     "note": {
+      "type": "string",
+      "nullable": true
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "isActive": {
+      "type": "boolean"
+     },
+     "archived": {
+      "type": "boolean"
+     },
+     "clickCount": {
+      "type": "integer"
+     },
+     "hasPassword": {
+      "type": "boolean"
+     },
+     "startsAt": {
+      "type": "string",
+      "nullable": true
+     },
+     "expiresAt": {
+      "type": "string",
+      "nullable": true
+     },
+     "maxClicks": {
+      "type": "integer",
+      "nullable": true
+     },
+     "fallbackUrl": {
+      "type": "string",
+      "nullable": true
+     },
+     "iosUrl": {
+      "type": "string",
+      "nullable": true
+     },
+     "androidUrl": {
+      "type": "string",
+      "nullable": true
+     },
+     "desktopUrl": {
+      "type": "string",
+      "nullable": true
+     },
+     "geoRules": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "variants": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "page": {
+      "type": "object",
+      "nullable": true
+     },
+     "forwardQuery": {
+      "type": "boolean"
+     },
+     "publicStats": {
+      "type": "boolean"
+     },
+     "createdAt": {
+      "type": "string"
+     }
+    }
+   },
+   "Project": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "color": {
+      "type": "string",
+      "nullable": true
+     },
+     "defaultDomainId": {
+      "type": "string",
+      "nullable": true
+     },
+     "linkCount": {
+      "type": "integer"
+     },
+     "isDefault": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string"
+     }
+    }
+   },
+   "Stats": {
+    "type": "object",
+    "properties": {
+     "range": {
+      "type": "string"
+     },
+     "totalClicks": {
+      "type": "integer"
+     },
+     "previousClicks": {
+      "type": "integer",
+      "nullable": true
+     },
+     "uniqueVisitors": {
+      "type": "integer"
+     },
+     "qrScans": {
+      "type": "integer"
+     },
+     "botClicks": {
+      "type": "integer"
+     },
+     "timeseries": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "day": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "heatmap": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "day": {
+         "type": "integer"
+        },
+        "hour": {
+         "type": "integer"
+        },
+        "count": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "countries": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     },
+     "referrers": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     },
+     "browsers": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     },
+     "os": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     },
+     "variants": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     },
+     "taps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      }
+     }
+    }
+   },
+   "Count": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "count": {
+      "type": "integer"
+     }
+    }
+   }
+  }
+ }
+}

@@ -23,8 +23,9 @@ const EVENT_LABEL: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
   "link.limit_reached": tr("Click limit reached"),
   "link.dead": tr("Destination stopped responding"),
   "link.recovered": tr("Destination is back"),
+  "summary.weekly": tr("Weekly summary, every Monday"),
 };
-const DEFAULT_EVENTS = ["link.limit_reached", "link.dead", "link.recovered"];
+const DEFAULT_EVENTS = ["link.limit_reached", "link.dead", "link.recovered", "summary.weekly"];
 const say = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback);
 
 function state(w: WebhookDTO): string {

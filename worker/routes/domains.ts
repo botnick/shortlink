@@ -3,11 +3,13 @@ import { zValidator } from "@hono/zod-validator";
 import { and, count, desc, eq, isNotNull } from "drizzle-orm";
 import type { AppContext, AppEnv } from "../env";
 import type { DomainRow } from "../db/schema";
-import { domainSchema } from "../lib/validators";
+import { domainRedirectsSchema, domainSchema } from "../lib/validators";
 import { projectAccess } from "../lib/access";
 import { requireAuth } from "../middleware/auth";
 import {
+  blockedDomainsFrom,
   getAllSettings,
+  isBlockedDestination,
   maxCustomHostnamesFrom,
   maxDomainsPerUserFrom,
   saasConfigFrom,
@@ -54,6 +56,8 @@ function toDTO(saas: boolean, row: DomainRow): DomainDTO {
     status: row.status,
     mode: saas ? "saas" : "dns",
     records,
+    rootUrl: row.rootUrl,
+    notFoundUrl: row.notFoundUrl,
     verifiedAt: row.verifiedAt ? row.verifiedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -221,6 +225,31 @@ route.post("/:id/check", async (c) => {
       .returning()
   )[0];
   return c.json({ domain: toDTO(false, updated) });
+});
+
+// Where the bare domain and unknown addresses on it send people.
+route.patch("/:id", zValidator("json", domainRedirectsSchema), async (c) => {
+  const row = await ownedDomain(c);
+  if (!row) return c.json({ error: "Not found" }, 404);
+  const input = c.req.valid("json");
+  const map = await getAllSettings(c.var.db, c.var.schema);
+  for (const url of [input.rootUrl, input.notFoundUrl]) {
+    if (url && isBlockedDestination(url, blockedDomainsFrom(map))) {
+      return c.json({ error: "That destination domain isn’t allowed" }, 400);
+    }
+  }
+  // Either of these would send the visitor round in circles.
+  const own = (url: string | null | undefined) => (url ? new URL(url).hostname === row.hostname : false);
+  if (own(input.notFoundUrl) || (own(input.rootUrl) && new URL(input.rootUrl!).pathname === "/")) {
+    return c.json({ error: "That address leads back to this domain" }, 400);
+  }
+  const { domains } = c.var.schema;
+  const updated =
+    input.rootUrl === undefined && input.notFoundUrl === undefined
+      ? row
+      : (await c.var.db.update(domains).set(input).where(eq(domains.id, row.id)).returning())[0];
+  await invalidateDomainHost(c.env.LINKS_KV, row.hostname);
+  return c.json({ domain: toDTO(Boolean(await loadSaas(c)), updated) });
 });
 
 // DELETE

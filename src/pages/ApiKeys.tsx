@@ -6,6 +6,7 @@ import { useConfig } from "@/lib/config";
 import { formatDate, timeAgo } from "@/lib/format";
 import type { ApiKeyCreatedDTO, ApiKeyDTO, ApiKeyListDTO } from "@shared/types";
 import { WebhooksCard } from "@/components/WebhooksCard";
+import { QuickToolsCard } from "@/components/QuickToolsCard";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -251,6 +252,7 @@ export function ApiKeys() {
             <code className="font-mono text-xs">DELETE /links/:id</code>,{" "}
             <code className="font-mono text-xs">GET /domains</code>,{" "}
             <code className="font-mono text-xs">GET /projects</code>.
+          {" "}<a className="font-medium text-foreground underline underline-offset-4" href="/openapi.json" target="_blank" rel="noreferrer">{tr("Full reference (OpenAPI)")}</a>
           </p>
           <CodeRow
             label={tr("Create a link")}
@@ -271,6 +273,8 @@ export function ApiKeys() {
           />
         </CardContent>
       </Card>
+
+      <QuickToolsCard />
 
       <WebhooksCard />
 

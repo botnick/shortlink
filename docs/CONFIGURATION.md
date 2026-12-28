@@ -94,6 +94,9 @@ Open or closed (closed by default).
 | Dead-link check | Off | Visits up to 15 destinations an hour, each about once a day, and marks a link after two failures in a row. Pages that only refuse robots (401, 403, 429…) are never marked. |
 | Webhooks | On | Lets members add [webhooks](WEBHOOKS.md). |
 | Max webhooks per member | 5 | 1–20. |
+| Look before you click | On | Adding `+` to a short link shows where it goes instead of opening it. Links with *Public totals* on show their page either way. |
+| When a short link doesn’t exist, go to | Empty | For unknown links on the main address. Empty shows the not-found page. Custom domains have their own under **Domains**. |
+| Days of change history to keep | 365 | Who changed what on each link. 0 keeps it forever. |
 | People per shared project | 10 | Members plus open invitations. 0 turns sharing off for new people; those already in stay. |
 
 **Password reset by email**
