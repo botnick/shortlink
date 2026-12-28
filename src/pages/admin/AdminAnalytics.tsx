@@ -16,6 +16,7 @@ import { Download, Sheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { tr } from "@/i18n";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,11 +27,11 @@ import {
 const BRAND = "var(--color-primary)";
 type Range = "24h" | "7d" | "30d" | "90d" | "all";
 const RANGES: { value: Range; label: string }[] = [
-  { value: "24h", label: "24h" },
-  { value: "7d", label: "7d" },
-  { value: "30d", label: "30d" },
-  { value: "90d", label: "90d" },
-  { value: "all", label: "All" },
+  { value: "24h", label: tr("24h") },
+  { value: "7d", label: tr("7d") },
+  { value: "30d", label: tr("30d") },
+  { value: "90d", label: tr("90d") },
+  { value: "all", label: tr("All") },
 ];
 
 function flag(code: string) {
@@ -60,7 +61,7 @@ function BarList({ title, items, loading, withFlag }: { title: string; items: Na
             </div>
           ))
         ) : (
-          <p className="py-2 text-sm text-muted-foreground">No data yet.</p>
+          <p className="py-2 text-sm text-muted-foreground">{tr("No data yet.")}</p>
         )}
       </CardContent>
     </Card>
@@ -78,7 +79,7 @@ export function AdminAnalytics() {
     api
       .get<AdminAnalyticsDTO>(`/admin/analytics?range=${range}`)
       .then((d) => active && setData(d))
-      .catch(() => active && toast.error("Couldn't load analytics"))
+      .catch(() => active && toast.error(tr("Couldn't load analytics")))
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -98,18 +99,16 @@ export function AdminAnalytics() {
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm"><Download /> Export</Button>
+            <Button variant="outline" size="sm"><Download />{" "}{tr("Export")}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
               <a href={`/api/admin/export/clicks.csv?range=${range}`} download>
-                <Sheet /> Clicks (CSV)
-              </a>
+                <Sheet />{" "}{tr("Clicks (CSV)")}</a>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <a href="/api/admin/export/links.csv" download>
-                <Sheet /> Links catalog (CSV)
-              </a>
+                <Sheet />{" "}{tr("Links catalog (CSV)")}</a>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -118,17 +117,17 @@ export function AdminAnalytics() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardContent className="p-5">
-            <div className="text-sm text-muted-foreground">Total clicks</div>
+            <div className="text-sm text-muted-foreground">{tr("Total clicks")}</div>
             {loading || !data ? <Skeleton className="mt-1 h-7 w-20" /> : <div className="text-2xl font-bold tabular-nums">{formatNumber(data.totalClicks)}</div>}
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-5">
-            <div className="text-sm text-muted-foreground">Unique visitors</div>
+            <div className="text-sm text-muted-foreground">{tr("Unique visitors")}</div>
             {loading || !data ? (
               <Skeleton className="mt-1 h-7 w-20" />
             ) : data.uniquesTracked === false ? (
-              <div className="mt-1 text-2xl font-bold text-muted-foreground" title="Not tracked in rollup logging mode">—</div>
+              <div className="mt-1 text-2xl font-bold text-muted-foreground" title={tr("Not tracked in rollup logging mode")}>—</div>
             ) : (
               <div className="text-2xl font-bold tabular-nums">{formatNumber(data.uniqueVisitors)}</div>
             )}
@@ -137,7 +136,7 @@ export function AdminAnalytics() {
       </div>
 
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">Clicks over time</CardTitle></CardHeader>
+        <CardHeader className="pb-2"><CardTitle className="text-base">{tr("Clicks over time")}</CardTitle></CardHeader>
         <CardContent>
           {loading ? (
             <Skeleton className="h-56 w-full" />
@@ -160,19 +159,19 @@ export function AdminAnalytics() {
               </ResponsiveContainer>
             </div>
           ) : (
-            <p className="py-16 text-center text-sm text-muted-foreground">No clicks in this period.</p>
+            <p className="py-16 text-center text-sm text-muted-foreground">{tr("No clicks in this period.")}</p>
           )}
         </CardContent>
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <BarList title="Top countries" items={data?.countries} loading={loading} withFlag />
-        <BarList title="Referrers" items={data?.referrers} loading={loading} />
-        <BarList title="Devices" items={data?.devices} loading={loading} />
-        <BarList title="Browsers" items={data?.browsers} loading={loading} />
-        <BarList title="Operating systems" items={data?.os} loading={loading} />
+        <BarList title={tr("Top countries")} items={data?.countries} loading={loading} withFlag />
+        <BarList title={tr("Referrers")} items={data?.referrers} loading={loading} />
+        <BarList title={tr("Devices")} items={data?.devices} loading={loading} />
+        <BarList title={tr("Browsers")} items={data?.browsers} loading={loading} />
+        <BarList title={tr("Operating systems")} items={data?.os} loading={loading} />
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Busiest links <span className="font-normal text-muted-foreground">(all-time)</span></CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-base">{tr("Busiest links")}{" "}<span className="font-normal text-muted-foreground">{tr("(all-time)")}</span></CardTitle></CardHeader>
           <CardContent className="space-y-1">
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)
@@ -187,7 +186,7 @@ export function AdminAnalytics() {
                 </div>
               ))
             ) : (
-              <p className="py-2 text-sm text-muted-foreground">No links yet.</p>
+              <p className="py-2 text-sm text-muted-foreground">{tr("No links yet.")}</p>
             )}
           </CardContent>
         </Card>

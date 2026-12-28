@@ -33,6 +33,7 @@ import type { AssetDTO, ProjectDTO, QrPresetDTO } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Hint } from "@/components/ui/tooltip";
+import { tr } from "@/i18n";
 import { ColorPicker } from "@/components/ColorPicker";
 
 const CURATED = [
@@ -48,25 +49,25 @@ const CURATED = [
 ];
 
 const DOT_SHAPES: { value: DotType; label: string }[] = [
-  { value: "square", label: "Square" },
-  { value: "rounded", label: "Rounded" },
-  { value: "extra-rounded", label: "Extra rounded" },
-  { value: "dots", label: "Dots" },
-  { value: "classy", label: "Classy" },
-  { value: "classy-rounded", label: "Classy rounded" },
+  { value: "square", label: tr("Square") },
+  { value: "rounded", label: tr("Rounded") },
+  { value: "extra-rounded", label: tr("Extra rounded") },
+  { value: "dots", label: tr("Dots") },
+  { value: "classy", label: tr("Classy") },
+  { value: "classy-rounded", label: tr("Classy rounded") },
 ];
 const FRAME_STYLES: { value: FrameStyle; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "box", label: "Border" },
-  { value: "bottom", label: "Banner below" },
-  { value: "top", label: "Banner above" },
-  { value: "pill", label: "Pill" },
-  { value: "tag", label: "Tag" },
-  { value: "ribbon", label: "Ribbon" },
-  { value: "bubble", label: "Bubble" },
-  { value: "dual", label: "Dual" },
-  { value: "ticket", label: "Ticket" },
-  { value: "underline", label: "Underline" },
+  { value: "none", label: tr("None") },
+  { value: "box", label: tr("Border") },
+  { value: "bottom", label: tr("Banner below") },
+  { value: "top", label: tr("Banner above") },
+  { value: "pill", label: tr("Pill") },
+  { value: "tag", label: tr("Tag") },
+  { value: "ribbon", label: tr("Ribbon") },
+  { value: "bubble", label: tr("Bubble") },
+  { value: "dual", label: tr("Dual") },
+  { value: "ticket", label: tr("Ticket") },
+  { value: "underline", label: tr("Underline") },
 ];
 
 // A realistic 21×21 QR placeholder (finder + timing patterns + dense data) so
@@ -306,9 +307,9 @@ export function QrStudio({
     setSavingLink(true);
     try {
       await api.patch(`/links/${linkId}`, { qrConfig: cfg });
-      toast.success("QR design saved to this link");
+      toast.success(tr("QR design saved to this link"));
     } catch {
-      toast.error("Couldn’t save the QR design");
+      toast.error(tr("Couldn’t save the QR design"));
     } finally {
       setSavingLink(false);
     }
@@ -364,12 +365,12 @@ export function QrStudio({
     reader.onload = () => {
       extractPalette(String(reader.result))
         .then((colors) => {
-          if (colors.length === 0) return toast.error("No usable colors in that image");
+          if (colors.length === 0) return toast.error(tr("No usable colors in that image"));
           setExtracted(colors);
           setAll(colors[0]);
-          toast.success(`Pulled ${colors.length} colors`);
+          toast.success(tr("Pulled {0} colors", { 0: colors.length }));
         })
-        .catch(() => toast.error("Couldn't read that image"));
+        .catch(() => toast.error(tr("Couldn't read that image")));
     };
     reader.readAsDataURL(file);
   }
@@ -382,7 +383,7 @@ export function QrStudio({
     try {
       dataUrl = await compressImage(file, 512, 0.9);
     } catch {
-      toast.error("Couldn't read that image");
+      toast.error(tr("Couldn't read that image"));
       return;
     }
     setCfg((c) => ({ ...c, logoSrc: dataUrl, logo: true }));
@@ -402,7 +403,7 @@ export function QrStudio({
         reader.readAsDataURL(blob);
       }))
       .then((dataUrl) => setCfg((c) => ({ ...c, logoSrc: dataUrl, logo: true })))
-      .catch(() => toast.error("Couldn't load that logo"));
+      .catch(() => toast.error(tr("Couldn't load that logo")));
   }
 
   function deleteAsset(id: string) {
@@ -412,7 +413,7 @@ export function QrStudio({
     // doesn't silently desync from what's actually stored.
     api.delete(`/assets/${id}`).catch(() => {
       setAssets(prev);
-      toast.error("Couldn't delete that logo");
+      toast.error(tr("Couldn't delete that logo"));
     });
   }
 
@@ -425,9 +426,9 @@ export function QrStudio({
         setActivePresetId(r.preset.id);
         setNaming(false);
         setPresetName("");
-        toast.success(`Saved “${name}”`);
+        toast.success(tr("Saved “{0}”", { 0: name }));
       })
-      .catch(() => toast.error("Couldn't save preset"));
+      .catch(() => toast.error(tr("Couldn't save preset")));
   }
 
   function updatePreset() {
@@ -436,9 +437,9 @@ export function QrStudio({
     api.patch<{ preset: QrPresetDTO }>(`/qr-presets/${cur.id}`, { name: cur.name, config: { ...cfg, palette: extracted } })
       .then((r) => {
         setSaved((s) => s.map((p) => (p.id === r.preset.id ? r.preset : p)));
-        toast.success(`Updated “${cur.name}”`);
+        toast.success(tr("Updated “{0}”", { 0: cur.name }));
       })
-      .catch(() => toast.error("Couldn't update preset"));
+      .catch(() => toast.error(tr("Couldn't update preset")));
   }
 
   function deletePreset(id: string) {
@@ -450,7 +451,7 @@ export function QrStudio({
     api.delete(`/qr-presets/${id}`).catch(() => {
       setSaved(prev);
       setActivePresetId(prevActive);
-      toast.error("Couldn't delete that preset");
+      toast.error(tr("Couldn't delete that preset"));
     });
   }
 
@@ -474,7 +475,7 @@ export function QrStudio({
         downloadBlob(blob, `${downloadName}-qr.${fmt}`);
       }
     } catch {
-      toast.error("Export failed");
+      toast.error(tr("Export failed"));
     } finally {
       setBusy(false);
     }
@@ -487,9 +488,9 @@ export function QrStudio({
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-      toast.success("Copied to clipboard");
+      toast.success(tr("Copied to clipboard"));
     } catch {
-      toast.error("Couldn't copy");
+      toast.error(tr("Couldn't copy"));
     }
   }
 
@@ -510,17 +511,16 @@ export function QrStudio({
             value={format}
             onChange={setFormat}
             options={[
-              { value: "png", label: "PNG" },
-              { value: "svg", label: "SVG" },
-              { value: "jpeg", label: "JPEG" },
+              { value: "png", label: tr("PNG") },
+              { value: "svg", label: tr("SVG") },
+              { value: "jpeg", label: tr("JPEG") },
             ]}
           />
           <div className="flex gap-2">
             <Button className="flex-1" disabled={busy} onClick={() => exportQr(format)}>
-              <Download /> Download
-            </Button>
-            <Hint label="Copy image">
-              <Button variant="outline" size="icon" onClick={copyQr} aria-label="Copy image">
+              <Download />{" "}{tr("Download")}</Button>
+            <Hint label={tr("Copy image")}>
+              <Button variant="outline" size="icon" onClick={copyQr} aria-label={tr("Copy image")}>
                 {copied ? <Check className="text-emerald-500" /> : <Copy />}
               </Button>
             </Hint>
@@ -532,9 +532,7 @@ export function QrStudio({
               disabled={savingLink}
               onClick={saveToLink}
             >
-              {savingLink ? <Loader2 className="animate-spin" /> : <Check />} Save design to this
-              link
-            </Button>
+              {savingLink ? <Loader2 className="animate-spin" /> : <Check />}{" "}{tr("Save design to this link")}</Button>
           )}
           <button
             type="button"
@@ -545,14 +543,13 @@ export function QrStudio({
             }}
             className="mx-auto flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <RotateCcw className="size-3.5" /> Reset
-          </button>
+            <RotateCcw className="size-3.5" />{" "}{tr("Reset")}</button>
         </div>
       </div>
 
       {/* controls */}
       <div className="space-y-4">
-        <Section title="Frame">
+        <Section title={tr("Frame")}>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {frameThumbs.map((f) => (
               <button
@@ -584,50 +581,49 @@ export function QrStudio({
           {cfg.frameStyle !== "none" && (
             <>
               {showFrameText && (
-                <Field label="Text">
+                <Field label={tr("Text")}>
                   <input
                     value={cfg.frameText}
                     onChange={(e) => set("frameText", e.target.value)}
                     maxLength={18}
-                    placeholder="SCAN ME"
+                    placeholder={tr("SCAN ME")}
                     className="h-9 w-40 rounded-lg border bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </Field>
               )}
-              <Field label="Frame color">
+              <Field label={tr("Frame color")}>
                 <ColorPicker value={cfg.frameColor} onChange={(v) => set("frameColor", v)} presets={colorPresets} />
               </Field>
               {showFrameText && (
-                <Field label="Text color">
+                <Field label={tr("Text color")}>
                   <ColorPicker value={cfg.frameTextColor} onChange={(v) => set("frameTextColor", v)} presets={["#ffffff", "#000000", ...colorPresets]} />
                 </Field>
               )}
               {showFrameText && (
-                <Field label="Scan icon">
+                <Field label={tr("Scan icon")}>
                   <Switch checked={cfg.frameIcon} onCheckedChange={(v) => set("frameIcon", v)} />
                 </Field>
               )}
-              <Field label="Rounded corners">
+              <Field label={tr("Rounded corners")}>
                 <Switch checked={cfg.frameRound} onCheckedChange={(v) => set("frameRound", v)} />
               </Field>
             </>
           )}
         </Section>
 
-        <Section title="Color">
+        <Section title={tr("Color")}>
           <div className="flex flex-wrap items-center gap-1.5">
             {colorPresets.map((c) => (
               <Swatch key={c} color={c} active={cfg.fg.toLowerCase() === c.toLowerCase()} onClick={() => setAll(c)} />
             ))}
             <label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-              <ImageUp className="size-3.5" /> From image
-              <input type="file" accept="image/*" className="sr-only" onChange={(e) => onExtract(e.target.files?.[0])} />
+              <ImageUp className="size-3.5" />{" "}{tr("From image")}<input type="file" accept="image/*" className="sr-only" onChange={(e) => onExtract(e.target.files?.[0])} />
             </label>
           </div>
 
           <div className="space-y-2 border-t pt-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">Auto-match</span>
+              <span className="text-sm font-medium">{tr("Auto-match")}</span>
               <ColorPicker value={mainColor} onChange={setAll} presets={colorPresets} />
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -649,28 +645,28 @@ export function QrStudio({
             </div>
           </div>
 
-          <Field label="Fill">
+          <Field label={tr("Fill")}>
             <Segmented
               value={cfg.gradient ? "gradient" : "solid"}
               onChange={(v) => set("gradient", v === "gradient")}
               options={[
-                { value: "solid", label: "Solid" },
-                { value: "gradient", label: "Gradient" },
+                { value: "solid", label: tr("Solid") },
+                { value: "gradient", label: tr("Gradient") },
               ]}
             />
           </Field>
           {cfg.gradient && (
             <>
-              <Field label="Gradient to">
+              <Field label={tr("Gradient to")}>
                 <ColorPicker value={cfg.fg2} onChange={(v) => set("fg2", v)} presets={colorPresets} />
               </Field>
-              <Field label="Direction">
+              <Field label={tr("Direction")}>
                 <Segmented
                   value={cfg.gradientType}
                   onChange={(v) => set("gradientType", v)}
                   options={[
-                    { value: "linear", label: "Linear" },
-                    { value: "radial", label: "Radial" },
+                    { value: "linear", label: tr("Linear") },
+                    { value: "radial", label: tr("Radial") },
                   ]}
                 />
               </Field>
@@ -678,66 +674,66 @@ export function QrStudio({
           )}
         </Section>
 
-        <Section title="Pattern">
-          <Field label="Dots">
+        <Section title={tr("Pattern")}>
+          <Field label={tr("Dots")}>
             <Select value={cfg.dotsType} onChange={(v) => set("dotsType", v)} options={DOT_SHAPES} />
           </Field>
-          <Field label="Eye frame">
+          <Field label={tr("Eye frame")}>
             <Select
               value={cfg.cornerSquareType}
               onChange={(v) => set("cornerSquareType", v)}
               options={[
-                { value: "extra-rounded", label: "Rounded" },
-                { value: "square", label: "Square" },
-                { value: "dot", label: "Circle" },
+                { value: "extra-rounded", label: tr("Rounded") },
+                { value: "square", label: tr("Square") },
+                { value: "dot", label: tr("Circle") },
               ]}
             />
           </Field>
-          <Field label="Eye center">
+          <Field label={tr("Eye center")}>
             <Select
               value={cfg.cornerDotType}
               onChange={(v) => set("cornerDotType", v)}
               options={[
-                { value: "square", label: "Square" },
-                { value: "dot", label: "Circle" },
+                { value: "square", label: tr("Square") },
+                { value: "dot", label: tr("Circle") },
               ]}
             />
           </Field>
-          <Field label="Eye frame color">
+          <Field label={tr("Eye frame color")}>
             <ColorPicker value={cfg.cornerSquareColor} onChange={(v) => set("cornerSquareColor", v)} presets={colorPresets} />
           </Field>
-          <Field label="Eye center color">
+          <Field label={tr("Eye center color")}>
             <ColorPicker value={cfg.cornerDotColor} onChange={(v) => set("cornerDotColor", v)} presets={colorPresets} />
           </Field>
         </Section>
 
-        <Section title="Background">
-          <Field label="Transparent">
+        <Section title={tr("Background")}>
+          <Field label={tr("Transparent")}>
             <Switch checked={cfg.transparent} onCheckedChange={(v) => set("transparent", v)} />
           </Field>
           {!cfg.transparent && (
-            <Field label="Color">
+            <Field label={tr("Color")}>
               <ColorPicker value={cfg.bg} onChange={(v) => set("bg", v)} presets={["#ffffff", ...colorPresets]} />
             </Field>
           )}
         </Section>
 
-        <Section title="Logo">
-          <Field label="Show logo">
+        <Section title={tr("Logo")}>
+          <Field label={tr("Show logo")}>
             <Switch checked={cfg.logo} onCheckedChange={(v) => set("logo", v)} />
           </Field>
           {cfg.logo && (
             <>
-              <Field label="Image">
+              <Field label={tr("Image")}>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent">
                   <ImageUp className="size-3.5" />
-                  {cfg.logoSrc ? "Replace" : "Upload"}
+                  {cfg.logoSrc ? tr("Replace") : tr("Upload")}
                   <input type="file" accept="image/*" className="sr-only" onChange={(e) => onUpload(e.target.files?.[0])} />
                 </label>
               </Field>
               {(project?.logo || assets.length > 0) && (
                 <div className="space-y-2">
-                  <span className="text-xs font-medium text-muted-foreground">Saved logos</span>
+                  <span className="text-xs font-medium text-muted-foreground">{tr("Saved logos")}</span>
                   <div className="flex flex-wrap gap-2">
                     {project?.logo && (
                       <button
@@ -745,7 +741,7 @@ export function QrStudio({
                         onClick={() =>
                           setCfg((c) => ({ ...c, logoSrc: project.logo!, logo: true }))
                         }
-                        title="Project logo"
+                        title={tr("Project logo")}
                         className="block size-12 overflow-hidden rounded-lg border-2 border-primary/50 bg-white p-1 hover:ring-2 hover:ring-ring"
                       >
                         <img src={project.logo} alt="" className="size-full object-contain" />
@@ -756,7 +752,7 @@ export function QrStudio({
                         <button
                           type="button"
                           onClick={() => pickAsset(a)}
-                          title={a.name || "logo"}
+                          title={a.name || tr("logo")}
                           className="block size-12 overflow-hidden rounded-lg border bg-white p-1 hover:ring-2 hover:ring-ring"
                         >
                           <img src={a.url} alt="" className="size-full object-contain" />
@@ -764,7 +760,7 @@ export function QrStudio({
                         <button
                           type="button"
                           onClick={() => deleteAsset(a.id)}
-                          aria-label="Delete logo"
+                          aria-label={tr("Delete logo")}
                           className="absolute -right-1.5 -top-1.5 rounded-full border bg-background p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
                         >
                           <X className="size-3" />
@@ -774,10 +770,10 @@ export function QrStudio({
                   </div>
                 </div>
               )}
-              <Field label="Size">
+              <Field label={tr("Size")}>
                 <Range value={cfg.logoSize} min={0.1} max={0.6} step={0.05} onChange={(v) => set("logoSize", v)} format={(v) => `${Math.round(v * 100)}%`} />
               </Field>
-              <Field label="Clear dots behind">
+              <Field label={tr("Clear dots behind")}>
                 <Switch checked={cfg.hideBgDots} onCheckedChange={(v) => set("hideBgDots", v)} />
               </Field>
             </>
@@ -785,18 +781,15 @@ export function QrStudio({
         </Section>
 
         <Section
-          title="My presets"
+          title={tr("My presets")}
           action={
             !naming && (
               <div className="flex items-center gap-3">
                 {activePresetId && (
-                  <button type="button" onClick={updatePreset} className="text-xs font-medium text-primary hover:underline">
-                    Update
-                  </button>
+                  <button type="button" onClick={updatePreset} className="text-xs font-medium text-primary hover:underline">{tr("Update")}</button>
                 )}
                 <button type="button" onClick={() => setNaming(true)} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-                  <Plus className="size-3.5" /> Save new
-                </button>
+                  <Plus className="size-3.5" />{" "}{tr("Save new")}</button>
               </div>
             )
           }
@@ -807,14 +800,12 @@ export function QrStudio({
                 autoFocus
                 value={presetName}
                 onChange={(e) => setPresetName(e.target.value)}
-                placeholder="Brand / project name"
+                placeholder={tr("Brand / project name")}
                 maxLength={32}
                 className="h-8 flex-1 rounded-md border bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              <Button type="submit" size="sm">Save</Button>
-              <button type="button" onClick={() => { setNaming(false); setPresetName(""); }} className="px-1 text-xs text-muted-foreground hover:text-foreground">
-                Cancel
-              </button>
+              <Button type="submit" size="sm">{tr("Save")}</Button>
+              <button type="button" onClick={() => { setNaming(false); setPresetName(""); }} className="px-1 text-xs text-muted-foreground hover:text-foreground">{tr("Cancel")}</button>
             </form>
           )}
           {saved.length > 0 ? (
@@ -831,7 +822,7 @@ export function QrStudio({
                       </span>
                       <span className="truncate text-sm font-medium">{p.name}</span>
                     </button>
-                    <button type="button" onClick={() => deletePreset(p.id)} aria-label={`Delete ${p.name}`} className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                    <button type="button" onClick={() => deletePreset(p.id)} aria-label={tr("Delete {0}", { 0: p.name })} className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
                       <Trash2 className="size-4" />
                     </button>
                   </div>
@@ -840,9 +831,7 @@ export function QrStudio({
             </div>
           ) : (
             !naming && (
-              <p className="text-xs text-muted-foreground">
-                Save a style to reuse it across links and brands — colors, frame and logo stay with it.
-              </p>
+              <p className="text-xs text-muted-foreground">{tr("Save a style to reuse it across links and brands — colors, frame and logo stay with it.")}</p>
             )
           )}
         </Section>
@@ -852,22 +841,20 @@ export function QrStudio({
           onClick={() => setAdvanced((a) => !a)}
           className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ChevronDown className={cn("size-4 transition-transform", advanced && "rotate-180")} />
-          Advanced
-        </button>
+          <ChevronDown className={cn("size-4 transition-transform", advanced && "rotate-180")} />{tr("Advanced")}</button>
         {advanced && (
-          <Section title="Output">
-            <Field label="Error correction">
+          <Section title={tr("Output")}>
+            <Field label={tr("Error correction")}>
               <Segmented
                 value={cfg.ecc}
                 onChange={(v) => set("ecc", v)}
                 options={(["L", "M", "Q", "H"] as Ecc[]).map((e) => ({ value: e, label: e }))}
               />
             </Field>
-            <Field label="Quiet zone">
+            <Field label={tr("Quiet zone")}>
               <Range value={cfg.margin} min={0} max={40} onChange={(v) => set("margin", v)} />
             </Field>
-            <Field label="Export size">
+            <Field label={tr("Export size")}>
               <Segmented
                 value={String(cfg.exportSize)}
                 onChange={(v) => set("exportSize", Number(v))}

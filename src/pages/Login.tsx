@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Fingerprint, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth, type TwoFactorTicket } from "@/lib/auth";
+import { placeAfterLogin } from "@/lib/afterLogin";
 import { useConfig } from "@/lib/config";
 import { api, ApiError } from "@/lib/api";
 import { passkeysSupported, signInWithPasskey, wasCancelled } from "@/lib/passkey";
@@ -23,6 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { tr } from "@/i18n";
 import { Logo } from "@/components/Logo";
 
 export function Login() {
@@ -41,7 +43,7 @@ export function Login() {
   const [human, setHuman] = useState<HumanPayload | null>(null);
   const [hcNonce, setHcNonce] = useState(0);
 
-  if (!loading && user) return <Navigate to="/dashboard" replace />;
+  if (!loading && user) return <Navigate to={placeAfterLogin()} replace />;
 
   const canSubmit = !submitting && (!checkOn || human !== null);
 
@@ -56,20 +58,20 @@ export function Login() {
         setSecond(next);
         return;
       }
-      toast.success("Welcome back");
-      navigate("/dashboard");
+      toast.success(tr("Welcome back"));
+      navigate(placeAfterLogin());
     } catch (err) {
       if (
         err instanceof ApiError &&
         err.status === 403 &&
-        /verification/i.test(err.message)
+        /verification/i.test(err.raw)
       ) {
         // Challenge expired or was already used — mint a fresh one quietly.
-        toast.error("Please try that check once more");
+        toast.error(tr("Please try that check once more"));
         setHuman(null);
         setHcNonce((n) => n + 1);
       } else {
-        toast.error(err instanceof ApiError ? err.message : "Sign in failed");
+        toast.error(err instanceof ApiError ? err.message : tr("Sign in failed"));
       }
     } finally {
       setSubmitting(false);
@@ -89,10 +91,10 @@ export function Login() {
     try {
       const { user: u } = await api.post<{ user: UserDTO }>("/auth/login/2fa", { ...second, code });
       setSignedIn(u);
-      navigate("/dashboard");
+      navigate(placeAfterLogin());
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Sign in failed");
-      if (err instanceof ApiError && /password again/.test(err.message)) startOver();
+      toast.error(err instanceof ApiError ? err.message : tr("Sign in failed"));
+      if (err instanceof ApiError && /password again/.test(err.raw)) startOver();
     } finally {
       setSubmitting(false);
     }
@@ -102,9 +104,9 @@ export function Login() {
     setSubmitting(true);
     try {
       setSignedIn(await signInWithPasskey());
-      navigate("/dashboard");
+      navigate(placeAfterLogin());
     } catch (err) {
-      if (!wasCancelled(err)) toast.error(err instanceof ApiError ? err.message : "Sign in failed");
+      if (!wasCancelled(err)) toast.error(err instanceof ApiError ? err.message : tr("Sign in failed"));
     } finally {
       setSubmitting(false);
     }
@@ -118,24 +120,18 @@ export function Login() {
         </div>
         <Card>
           <CardHeader>
-            <CardTitle className="display text-2xl">Enter your code</CardTitle>
-            <CardDescription>
-              Open your authenticator app, or use one of your recovery codes.
-            </CardDescription>
+            <CardTitle className="display text-2xl">{tr("Enter your code")}</CardTitle>
+            <CardDescription>{tr("Open your authenticator app, or use one of your recovery codes.")}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={onCode} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="code">Code</Label>
+                <Label htmlFor="code">{tr("Code")}</Label>
                 <Input id="code" autoFocus required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} />
               </div>
               <Button type="submit" className="w-full" disabled={submitting || code.trim().length < 6}>
-                {submitting && <Loader2 className="animate-spin" />}
-                Sign in
-              </Button>
-              <Button type="button" variant="ghost" className="w-full" onClick={startOver}>
-                Use a different account
-              </Button>
+                {submitting && <Loader2 className="animate-spin" />}{tr("Sign in")}</Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={startOver}>{tr("Use a different account")}</Button>
             </form>
           </CardContent>
         </Card>
@@ -150,8 +146,8 @@ export function Login() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle className="display text-2xl">Sign in</CardTitle>
-          <CardDescription>Welcome back. Enter your details.</CardDescription>
+          <CardTitle className="display text-2xl">{tr("Sign in")}</CardTitle>
+          <CardDescription>{tr("Welcome back. Enter your details.")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-4">
@@ -167,7 +163,7 @@ export function Login() {
               aria-hidden="true"
             />
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{tr("Email")}</Label>
               <Input
                 id="email"
                 type="email"
@@ -178,7 +174,12 @@ export function Login() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">{tr("Password")}</Label>
+                {config.passwordResetEnabled && (
+                  <Link to="/forgot" className="text-sm text-primary hover:underline">{tr("Forgot password?")}</Link>
+                )}
+              </div>
               <Input
                 id="password"
                 type="password"
@@ -196,22 +197,16 @@ export function Login() {
             )}
 
             <Button type="submit" className="w-full" disabled={!canSubmit}>
-              {submitting && <Loader2 className="animate-spin" />}
-              Sign in
-            </Button>
+              {submitting && <Loader2 className="animate-spin" />}{tr("Sign in")}</Button>
           </form>
           {passkeysSupported() && (
             <Button variant="outline" className="mt-3 w-full" disabled={submitting} onClick={onPasskey}>
-              <Fingerprint /> Sign in with a passkey
-            </Button>
+              <Fingerprint />{" "}{tr("Sign in with a passkey")}</Button>
           )}
         </CardContent>
       </Card>
-      <p className="mt-4 text-center text-sm text-muted-foreground">
-        No account?{" "}
-        <Link to="/register" className="font-medium text-primary hover:underline">
-          Create one
-        </Link>
+      <p className="mt-4 text-center text-sm text-muted-foreground">{tr("No account?")}{" "}
+        <Link to="/register" className="font-medium text-primary hover:underline">{tr("Create one")}</Link>
       </p>
     </div>
   );

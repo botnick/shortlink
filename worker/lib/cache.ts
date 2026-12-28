@@ -2,7 +2,7 @@
  * Edge cache for the redirect hot path. Postgres stays the source of truth;
  * KV is a globally-replicated read cache so redirects rarely touch the DB.
  */
-import { MAIN_VARIANT, type GeoRule, type LinkVariant } from "@shared/types";
+import { MAIN_VARIANT, type GeoRule, type LinkPage, type LinkVariant } from "@shared/types";
 
 export interface CachedLink {
   id: string;
@@ -19,6 +19,8 @@ export interface CachedLink {
   startsAt?: number | null;
   maxClicks?: number | null;
   fallbackUrl?: string | null;
+  /** Link page and its picture, when this address shows buttons. */
+  page?: (LinkPage & { image: string | null }) | null;
   /** Owner, for webhooks; absent on links cached before it shipped. */
   userId?: string;
   isActive: boolean;

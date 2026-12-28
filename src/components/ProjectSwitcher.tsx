@@ -1,8 +1,9 @@
-import { Check, ChevronsUpDown, FolderPlus, Settings2 } from "lucide-react";
+import { Check, ChevronsUpDown, FolderPlus, LogOut, Settings2 } from "lucide-react";
 import type { ProjectDTO } from "@shared/types";
 import { useConfig } from "@/lib/config";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/tooltip";
+import { tr } from "@/i18n";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,7 +46,7 @@ export function ProjectSwitcher({
   if (projects.length <= 1) {
     return (
       <div className="flex items-center gap-1">
-        <Hint label="Project settings">
+        <Hint label={tr("Project settings")}>
           <button
             type="button"
             onClick={onManage}
@@ -57,8 +58,8 @@ export function ProjectSwitcher({
             </span>
           </button>
         </Hint>
-        <Hint label="New project">
-          <Button variant="ghost" size="icon" onClick={onNew} aria-label="New project">
+        <Hint label={tr("New project")}>
+          <Button variant="ghost" size="icon" onClick={onNew} aria-label={tr("New project")}>
             <FolderPlus />
           </Button>
         </Hint>
@@ -81,15 +82,16 @@ export function ProjectSwitcher({
         align="start"
         className="max-h-[60vh] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto"
       >
-        <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Projects</p>
+        <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{tr("Projects")}</p>
         {projects.map((p) => (
           <DropdownMenuItem key={p.id} onClick={() => onSelect(p.id)} className="gap-2.5 py-2">
             <Mark project={p} brand={brand} />
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            {p.role !== "owner" && (
+              <span title={p.ownerEmail ?? undefined} className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{tr("shared")}</span>
+            )}
             {p.isDefault && (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                default
-              </span>
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{tr("default")}</span>
             )}
             <span className="text-xs tabular-nums text-muted-foreground">{p.linkCount}</span>
             {p.id === selected.id && <Check className="size-4 shrink-0 text-primary" />}
@@ -97,10 +99,12 @@ export function ProjectSwitcher({
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onNew} className="py-2">
-          <FolderPlus /> New project
-        </DropdownMenuItem>
+          <FolderPlus />{" "}{tr("New project")}</DropdownMenuItem>
         <DropdownMenuItem onClick={onManage} className="py-2">
-          <Settings2 /> Manage “{selected.name}”
+          {selected.role === "owner" ? <Settings2 /> : <LogOut />}{" "}
+          {selected.role === "owner"
+            ? tr("Manage “{0}”", { 0: selected.name })
+            : tr("Leave “{0}”", { 0: selected.name })}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

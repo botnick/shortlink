@@ -1,15 +1,20 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { AppContext, AppEnv, SessionUser } from "../env";
 import { createSession, invalidateSession } from "../lib/auth";
 import { getDbHandle } from "../db";
+import { sendResetEmail } from "../lib/email";
+import { createReset } from "../lib/oneTimeLinks";
+import { sha256Hex } from "../lib/captcha/crypto";
 import { hashPassword, needsRehash, pbkdf2Iterations, verifyPassword } from "../lib/password";
 import { clearSessionCookie, setSessionCookie } from "../lib/cookies";
 import {
   SETTING_KEYS,
   authRateLimitFrom,
   challengeModeFrom,
+  emailDailyLimitFrom,
+  emailReadyFrom,
   getAllSettings,
 } from "../lib/settings";
 import { consumeHumanToken } from "../lib/captcha/service";
@@ -26,7 +31,9 @@ function sessionMeta(c: Ctx) {
   return { ...ua, country: getCountry(c) };
 }
 import {
+  forgotSchema,
   loginSchema,
+  newPasswordSchema,
   passkeyLoginSchema,
   registerSchema,
   twoFactorLoginSchema,
@@ -235,6 +242,74 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
   const session = await createSession(db, c.var.schema, user.id, sessionMeta(c));
   await setSessionCookie(c, session.id, session.expiresAt);
   return c.json({ user: toUserDTO(user) });
+});
+
+const DAY_SEC = 86_400;
+const RESET_MAILS_PER_ACCOUNT = 3; // an hour, so nobody's inbox can be flooded
+
+// Ask for a reset link. The answer is the same whether or not the account
+// exists, and everything that would differ runs after it is sent.
+auth.post("/forgot", zValidator("json", forgotSchema), async (c) => {
+  const map = await getAllSettings(c.var.db, c.var.schema);
+  if (await authThrottled(c, map)) {
+    return c.json({ error: "Too many attempts — please try again later" }, 429, {
+      "Retry-After": String(AUTH_WINDOW_SEC),
+    });
+  }
+  if (!emailReadyFrom(map)) return c.json({ error: "Not found" }, 404);
+  const body = c.req.valid("json");
+  if (!(await verifyHumanity(c, map, body, "reset"))) {
+    return c.json({ error: "Verification failed — please try again" }, 403);
+  }
+  c.executionCtx.waitUntil(
+    (async () => {
+      const { db, schema, close } = getDbHandle(c.env);
+      try {
+        const { users } = schema;
+        const [user] = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.email, body.email), isNull(users.deletedAt)))
+          .limit(1);
+        if (!user) return;
+        const mine = `resetmail:${user.id}`;
+        const today = "resetmail:day";
+        if ((await counterGet(c.env, mine, true)) >= RESET_MAILS_PER_ACCOUNT) return;
+        if ((await counterGet(c.env, today, true)) >= emailDailyLimitFrom(map)) return;
+        await counterBump(c.env, mine, 3600, true);
+        await counterBump(c.env, today, DAY_SEC, true);
+        const { url } = await createReset(c.env, db, schema, user.id, 1);
+        await sendResetEmail(c.env, map, body.email, url, body.lang);
+      } finally {
+        await close();
+      }
+    })().catch((e) => console.error("reset email failed:", (e as Error).name)),
+  );
+  return c.json({ ok: true });
+});
+
+// Use a reset link (mailed, or handed over by an admin). Two-step sign-in stays
+// on: a mailbox alone must not be enough to get in.
+auth.post("/reset", zValidator("json", newPasswordSchema), async (c) => {
+  const { db, schema } = c.var;
+  const { passwordResets, sessions, users } = schema;
+  if (await authThrottled(c, await getAllSettings(db, schema))) {
+    return c.json({ error: "Too many attempts — please try again later" }, 429);
+  }
+  const { token, password } = c.req.valid("json");
+  // Deleting the row is what claims it, so a link can't be used twice at once.
+  const [row] = await db
+    .delete(passwordResets)
+    .where(and(eq(passwordResets.tokenHash, await sha256Hex(token)), gt(passwordResets.expiresAt, new Date())))
+    .returning({ userId: passwordResets.userId });
+  if (!row) return c.json({ error: "This link has expired or was already used" }, 400);
+  const passwordHash = await hashPassword(password, c.env.SESSION_SECRET, pbkdf2Iterations(c.env));
+  await db.update(users).set({ passwordHash }).where(eq(users.id, row.userId));
+  await Promise.all([
+    db.delete(sessions).where(eq(sessions.userId, row.userId)),
+    db.delete(passwordResets).where(eq(passwordResets.userId, row.userId)),
+  ]);
+  return c.json({ ok: true });
 });
 
 // Step two: a code from the authenticator app, or one recovery code.

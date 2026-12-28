@@ -4,6 +4,7 @@ import { SCENE_H } from "@shared/captcha";
 import { cn } from "@/lib/utils";
 import { darken, lighten } from "@/lib/pixel";
 import { useGameSurface, usePieceColor } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 const KB_STEP = 3;
@@ -47,7 +48,7 @@ export function SlideGame({ game, rec, disabled, onAnswer, tolerance }: GameProp
         {...surfaceProps}
         ref={ref}
         role="slider"
-        aria-label="Slide the handle into the notch"
+        aria-label={tr("Slide the handle into the notch")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(pos)}

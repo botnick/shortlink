@@ -3,6 +3,7 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   ExternalLink,
+  LayoutList,
   Link2,
   Loader2,
   MoreHorizontal,
@@ -23,6 +24,7 @@ import { formatNumber, timeAgo } from "@/lib/format";
 import type { LinkDTO, LinkListDTO, ProjectDTO } from "@shared/types";
 import { useProjects } from "@/lib/useProjects";
 import { isHttpUrl } from "@/lib/linkForm";
+import { useAuth } from "@/lib/auth";
 import { ProjectSwitcher } from "@/components/ProjectSwitcher";
 import { ProjectDialog } from "@/components/ProjectDialog";
 import { BulkImportDialog } from "@/components/BulkImportDialog";
@@ -32,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Hint } from "@/components/ui/tooltip";
 import { CopyButton } from "@/components/CopyButton";
+import { tr } from "@/i18n";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,6 +59,7 @@ export function Dashboard() {
   const loadingMoreRef = useRef(false);
   const navigate = useNavigate();
 
+  const { user } = useAuth();
   const confirm = useConfirm();
   const { projects, selected, selectedId, setSelectedId, refresh: refreshProjects } =
     useProjects();
@@ -93,7 +97,7 @@ export function Dashboard() {
         setCursor(data.nextCursor);
       })
       .catch(() => {
-        if (id === reqId.current) toast.error("Couldn't load your links");
+        if (id === reqId.current) toast.error(tr("Couldn't load your links"));
       })
       .finally(() => {
         if (id === reqId.current) setLoading(false);
@@ -114,7 +118,7 @@ export function Dashboard() {
       setLinks((prev) => [...prev, ...data.links]);
       setCursor(data.nextCursor);
     } catch {
-      if (id === reqId.current) toast.error("Couldn't load more");
+      if (id === reqId.current) toast.error(tr("Couldn't load more"));
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
@@ -151,9 +155,9 @@ export function Dashboard() {
       upsert(link);
       setQuickUrl("");
       void refreshProjects();
-      toast.success("Short link created");
+      toast.success(tr("Short link created"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't create link");
+      toast.error(err instanceof ApiError ? err.message : tr("Couldn't create link"));
     } finally {
       setQuickSubmitting(false);
     }
@@ -166,17 +170,39 @@ export function Dashboard() {
         { isActive: !link.isActive },
       );
       upsert(updated);
-      toast.success(updated.isActive ? "Link activated" : "Link deactivated");
+      toast.success(updated.isActive ? tr("Link activated") : tr("Link deactivated"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
+    }
+  }
+
+  const canAdd = !selected || selected.role !== "viewer";
+  const editPath = (l: LinkDTO) =>
+    l.page ? `/dashboard/pages/${l.id}/edit` : `/dashboard/links/${l.id}/edit`;
+
+  async function manageProject() {
+    if (!selected) return;
+    if (selected.role === "owner") return setProjectDialog({ open: true, project: selected });
+    const ok = await confirm({
+      title: tr("Leave “{0}”?", { 0: selected.name }),
+      description: tr("You won’t see its links any more. The links themselves keep working."),
+      confirmLabel: tr("Leave"),
+      destructive: true,
+    });
+    if (!ok || !user) return;
+    try {
+      await api.delete(`/projects/${selected.id}/members/${user.id}`);
+      await refreshProjects();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : tr("Something went wrong"));
     }
   }
 
   async function remove(link: LinkDTO) {
     const ok = await confirm({
-      title: `Delete /${link.slug}?`,
-      description: "This can't be undone.",
-      confirmLabel: "Delete",
+      title: tr("Delete /{0}?", { 0: link.slug }),
+      description: tr("This can't be undone."),
+      confirmLabel: tr("Delete"),
       destructive: true,
     });
     if (!ok) return;
@@ -184,9 +210,9 @@ export function Dashboard() {
       await api.delete(`/links/${link.id}`);
       setLinks((prev) => prev.filter((l) => l.id !== link.id));
       void refreshProjects();
-      toast.success("Link deleted");
+      toast.success(tr("Link deleted"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Delete failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Delete failed"));
     }
   }
 
@@ -199,32 +225,46 @@ export function Dashboard() {
             selected={selected}
             onSelect={setSelectedId}
             onNew={() => setProjectDialog({ open: true, project: null })}
-            onManage={() => selected && setProjectDialog({ open: true, project: selected })}
+            onManage={() => void manageProject()}
           />
           {selected && (
             <span className="hidden whitespace-nowrap text-sm text-muted-foreground sm:inline">
-              {formatNumber(selected.linkCount)} {selected.linkCount === 1 ? "link" : "links"}
+              {formatNumber(selected.linkCount)} {selected.linkCount === 1 ? tr("link") : tr("links")}
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => setImportOpen(true)}
-            aria-label="Import links"
-            title="Import links"
-          >
-            <Upload /> <span className="hidden sm:inline">Import</span>
-          </Button>
-          <Button onClick={() => navigate("/dashboard/links/new")} aria-label="New link">
-            <Plus /> <span className="hidden sm:inline">New link</span>
-          </Button>
-        </div>
+        {canAdd && (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+              aria-label={tr("Import links")}
+              title={tr("Import links")}
+            >
+              <Upload /> <span className="hidden sm:inline">{tr("Import")}</span>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button aria-label={tr("Create new")} title={tr("Create new")}>
+                  <Plus /> <span className="hidden sm:inline">{tr("Create new")}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="py-2.5" onClick={() => navigate("/dashboard/links/new")}>
+                  <Link2 /> {tr("Short link")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="py-2.5" onClick={() => navigate("/dashboard/pages/new")}>
+                  <LayoutList /> {tr("Link page")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </div>
 
       {/* Quick create — paste a link and shorten it instantly (the server picks
           the back-half). The full editor ("New link") stays for tracking/options. */}
-      <div className="space-y-1.5">
+      {canAdd && <div className="space-y-1.5">
         <form
           onSubmit={quickCreate}
           className="flex flex-col gap-2 rounded-xl border bg-card p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4"
@@ -236,8 +276,8 @@ export function Dashboard() {
               inputMode="url"
               value={quickUrl}
               onChange={(e) => setQuickUrl(e.target.value)}
-              placeholder="Paste a long link to shorten…"
-              aria-label="Paste a link to shorten"
+              placeholder={tr("Paste a long link to shorten…")}
+              aria-label={tr("Paste a link to shorten")}
               className="h-11 w-full rounded-lg border bg-background pl-9 pr-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
@@ -246,31 +286,27 @@ export function Dashboard() {
             disabled={!quickValid || quickSubmitting}
             className="min-h-11 shrink-0"
           >
-            {quickSubmitting ? <Loader2 className="animate-spin" /> : <Plus />}
-            Shorten
-          </Button>
+            {quickSubmitting ? <Loader2 className="animate-spin" /> : <Plus />}{tr("Shorten")}</Button>
         </form>
         {quickUrl.trim() && !quickValid && (
-          <p className="px-1 text-xs text-amber-600">
-            Enter a valid link, e.g. example.com — we’ll add https:// for you.
-          </p>
+          <p className="px-1 text-xs text-amber-600">{tr("Enter a valid link, e.g. example.com — we’ll add https:// for you.")}</p>
         )}
-      </div>
+      </div>}
 
       <div className="relative">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search your links…"
-          aria-label="Search your links"
+          placeholder={tr("Search your links…")}
+          aria-label={tr("Search your links")}
           className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
 
       {activeTag && (
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Filtered by tag</span>
+          <span className="text-muted-foreground">{tr("Filtered by tag")}</span>
           <button
             type="button"
             onClick={() => setActiveTag(null)}
@@ -289,11 +325,9 @@ export function Dashboard() {
         </div>
       ) : links.length === 0 ? (
         search ? (
-          <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">
-            No links match “{search}”.
-          </p>
+          <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">{tr("No links match “{0}”.", { 0: search })}</p>
         ) : (
-          <EmptyState onCreate={() => navigate("/dashboard/links/new")} />
+          <EmptyState onCreate={canAdd ? () => navigate("/dashboard/links/new") : undefined} />
         )
       ) : (
         <ul className="space-y-3">
@@ -303,7 +337,7 @@ export function Dashboard() {
               className="flex items-center gap-3 rounded-lg border bg-card p-4"
             >
               <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <Link2 className="size-4" />
+                {link.page ? <LayoutList className="size-4" /> : <Link2 className="size-4" />}
               </div>
 
               <div className="min-w-0 flex-1">
@@ -319,18 +353,18 @@ export function Dashboard() {
                   >
                     /{link.slug}
                   </a>
-                  {!link.isActive && <Badge variant="muted">Inactive</Badge>}
+                  {!link.isActive && <Badge variant="muted">{tr("Inactive")}</Badge>}
                   {link.health?.dead && (
                     <Badge
                       variant="destructive"
-                      title={link.health.status ? `The destination answered HTTP ${link.health.status}` : "The destination didn’t answer"}
-                    >
-                      Page not working
-                    </Badge>
+                      title={link.health.status ? tr("The destination answered HTTP {0}", { 0: link.health.status }) : tr("The destination didn’t answer")}
+                    >{tr("Page not working")}</Badge>
                   )}
                 </div>
                 <div className="truncate text-sm text-muted-foreground">
-                  {link.destination}
+                  {link.page
+                    ? tr("{0} · {1} buttons", { 0: link.page.title, 1: link.page.items.length })
+                    : link.destination}
                 </div>
                 {link.tags.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -353,8 +387,7 @@ export function Dashboard() {
 
               <div className="hidden flex-col items-end text-xs text-muted-foreground sm:flex">
                 <span className="font-semibold text-foreground">
-                  {formatNumber(link.clickCount)} clicks
-                </span>
+                  {tr("{0} clicks", { 0: formatNumber(link.clickCount) })}</span>
                 <span>{timeAgo(link.createdAt)}</span>
               </div>
 
@@ -362,21 +395,22 @@ export function Dashboard() {
                   obvious, large tap target (≥44px). */}
               <CopyButton
                 value={link.shortUrl}
-                label="Copy"
+                label={tr("Copy")}
                 variant="secondary"
                 className="min-h-11"
               />
 
-              <Hint label="Edit">
+              {link.canEdit && <Hint label={tr("Edit")}>
                 <Button
                   variant="ghost"
-                  aria-label="Edit link"
-                  className="min-h-11"
-                  onClick={() => navigate(`/dashboard/links/${link.id}/edit`)}
+                  aria-label={tr("Edit link")}
+                  // On a phone it moves into the menu, or the link's name has no room.
+                  className="hidden min-h-11 sm:inline-flex"
+                  onClick={() => navigate(editPath(link))}
                 >
-                  <Pencil /> <span className="hidden sm:inline">Edit</span>
+                  <Pencil /> <span className="hidden sm:inline">{tr("Edit")}</span>
                 </Button>
-              </Hint>
+              </Hint>}
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -384,8 +418,8 @@ export function Dashboard() {
                     variant="ghost"
                     size="icon"
                     className="size-11"
-                    aria-label="Link actions"
-                    title="More actions"
+                    aria-label={tr("Link actions")}
+                    title={tr("More actions")}
                   >
                     <MoreHorizontal />
                   </Button>
@@ -393,36 +427,38 @@ export function Dashboard() {
                 <DropdownMenuContent>
                   {/* Activate/Deactivate lives in the menu (not an inline switch)
                       so it can't be toggled by an accidental tap. */}
+{link.canEdit && <>
+                  <DropdownMenuItem className="sm:hidden" onClick={() => navigate(editPath(link))}>
+                    <Pencil />{" "}{tr("Edit")}</DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => toggleActive(link)}
                     className={link.isActive ? "text-amber-600 focus:text-amber-600" : undefined}
                   >
                     {link.isActive ? <PowerOff /> : <Power />}
-                    {link.isActive ? "Deactivate link" : "Activate link"}
+                    {link.isActive ? tr("Deactivate link") : tr("Activate link")}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  </>}
                   <DropdownMenuItem asChild>
                     <RouterLink to={`/links/${link.id}`}>
-                      <BarChart3 /> Analytics
-                    </RouterLink>
+                      <BarChart3 />{" "}{tr("Analytics")}</RouterLink>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <RouterLink to={`/links/${link.id}/qr`}>
-                      <QrCode /> QR code
-                    </RouterLink>
+                      <QrCode />{" "}{tr("QR code")}</RouterLink>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <a href={link.shortUrl} target="_blank" rel="noreferrer">
-                      <ExternalLink /> Open link
-                    </a>
+                      <ExternalLink />{" "}{tr("Open link")}</a>
                   </DropdownMenuItem>
+{link.canEdit && <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => remove(link)}
                   >
-                    <Trash2 /> Delete
-                  </DropdownMenuItem>
+                    <Trash2 />{" "}{tr("Delete")}</DropdownMenuItem>
+                  </>}
                 </DropdownMenuContent>
               </DropdownMenu>
             </li>
@@ -433,7 +469,7 @@ export function Dashboard() {
       {cursor && (
         <div className="flex justify-center">
           <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? tr("Loading…") : tr("Load more")}
           </Button>
         </div>
       )}
@@ -463,19 +499,20 @@ export function Dashboard() {
   );
 }
 
-function EmptyState({ onCreate }: { onCreate: () => void }) {
+function EmptyState({ onCreate }: { onCreate?: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-16 text-center">
       <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
         <Link2 className="size-6" />
       </div>
-      <h3 className="mt-4 font-semibold">No links yet</h3>
-      <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-        Create your first short link and start tracking clicks.
-      </p>
-      <Button className="mt-6" onClick={onCreate}>
-        <Plus /> New link
-      </Button>
+      <h3 className="mt-4 font-semibold">{tr("No links yet")}</h3>
+      {onCreate && (
+        <>
+          <p className="mt-1 max-w-xs text-sm text-muted-foreground">{tr("Create your first short link and start tracking clicks.")}</p>
+          <Button className="mt-6" onClick={onCreate}>
+            <Plus />{" "}{tr("New link")}</Button>
+        </>
+      )}
     </div>
   );
 }

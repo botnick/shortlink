@@ -14,6 +14,7 @@ import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { Register } from "@/pages/Register";
 import { Setup } from "@/pages/Setup";
+import { tr } from "@/i18n";
 import { NotFound } from "@/pages/NotFound";
 
 // Code-split the heavier authenticated pages.
@@ -39,6 +40,18 @@ const Privacy = lazy(() =>
 const QrLinkPage = lazy(() =>
   import("@/pages/QrLinkPage").then((m) => ({ default: m.QrLinkPage })),
 );
+const PageEditor = lazy(() =>
+  import("@/pages/PageEditor").then((m) => ({ default: m.PageEditor })),
+);
+const ForgotPassword = lazy(() =>
+  import("@/pages/ForgotPassword").then((m) => ({ default: m.ForgotPassword })),
+);
+const ResetPassword = lazy(() =>
+  import("@/pages/ResetPassword").then((m) => ({ default: m.ResetPassword })),
+);
+const JoinProject = lazy(() =>
+  import("@/pages/JoinProject").then((m) => ({ default: m.JoinProject })),
+);
 const LinkEditor = lazy(() =>
   import("@/pages/LinkEditor").then((m) => ({ default: m.LinkEditor })),
 );
@@ -57,11 +70,9 @@ function AppRoutes() {
   if (error) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-lg font-semibold">Couldn't reach the server</h1>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          We couldn't load the app configuration. Check your connection and try again.
-        </p>
-        <Button onClick={() => void refresh()}>Retry</Button>
+        <h1 className="text-lg font-semibold">{tr("Couldn't reach the server")}</h1>
+        <p className="max-w-sm text-sm text-muted-foreground">{tr("We couldn't load the app configuration. Check your connection and try again.")}</p>
+        <Button onClick={() => void refresh()}>{tr("Retry")}</Button>
       </div>
     );
   }
@@ -83,6 +94,8 @@ function AppRoutes() {
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/forgot" element={<ForgotPassword />} />
+              <Route path="/reset" element={<ResetPassword />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
               {/* Public standalone QR for any link (like lnk.ua/qr/<slug>). */}
@@ -91,6 +104,9 @@ function AppRoutes() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/dashboard/links/new" element={<LinkEditor />} />
                 <Route path="/dashboard/links/:id/edit" element={<LinkEditor />} />
+                <Route path="/dashboard/pages/new" element={<PageEditor />} />
+                <Route path="/dashboard/pages/:id/edit" element={<PageEditor />} />
+                <Route path="/join" element={<JoinProject />} />
                 <Route path="/domains" element={<Domains />} />
                 <Route path="/apikeys" element={<ApiKeys />} />
                 <Route path="/account" element={<Account />} />

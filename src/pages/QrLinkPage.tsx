@@ -12,6 +12,7 @@ import {
   svgToRaster,
   type QrCfg,
 } from "@/lib/qr";
+import { tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 
 interface QrData {
@@ -111,12 +112,10 @@ export function QrLinkPage() {
 
         {status === "notfound" && (
           <div className="flex aspect-square flex-col items-center justify-center gap-3 text-center">
-            <p className="text-sm font-medium">This link isn’t available</p>
-            <p className="text-xs text-muted-foreground">
-              It may have been removed, paused, or expired.
-            </p>
+            <p className="text-sm font-medium">{tr("This link isn’t available")}</p>
+            <p className="text-xs text-muted-foreground">{tr("It may have been removed, paused, or expired.")}</p>
             <Button asChild variant="outline" size="sm" className="mt-1">
-              <Link to="/">Go home</Link>
+              <Link to="/">{tr("Go home")}</Link>
             </Button>
           </div>
         )}
@@ -125,7 +124,7 @@ export function QrLinkPage() {
           <div className="space-y-5">
             <div className="mx-auto aspect-square w-full max-w-[260px] overflow-hidden rounded-xl">
               {svg ? (
-                <img src={svgDataUrl(svg)} alt={`QR code for ${data.shortUrl}`} className="size-full" />
+                <img src={svgDataUrl(svg)} alt={tr("QR code for {0}", { 0: data.shortUrl })} className="size-full" />
               ) : (
                 <div className="flex size-full items-center justify-center text-muted-foreground">
                   <Loader2 className="size-6 animate-spin" />
@@ -133,9 +132,7 @@ export function QrLinkPage() {
               )}
             </div>
 
-            <p className="text-center text-xs text-muted-foreground">
-              Scan with your phone camera to open
-            </p>
+            <p className="text-center text-xs text-muted-foreground">{tr("Scan with your phone camera to open")}</p>
 
             <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
               <span className="min-w-0 flex-1 truncate text-sm">{data.shortUrl}</span>
@@ -143,7 +140,7 @@ export function QrLinkPage() {
                 type="button"
                 onClick={copy}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-                aria-label="Copy link"
+                aria-label={tr("Copy link")}
               >
                 {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
               </button>
@@ -151,11 +148,9 @@ export function QrLinkPage() {
 
             <div className="grid grid-cols-2 gap-2">
               <Button onClick={() => void download("png")}>
-                <Download /> PNG
-              </Button>
+                <Download />{" "}{tr("PNG")}</Button>
               <Button variant="outline" onClick={() => void download("svg")}>
-                <Download /> SVG
-              </Button>
+                <Download />{" "}{tr("SVG")}</Button>
             </div>
 
             <button
@@ -178,24 +173,20 @@ export function QrLinkPage() {
                 <Check className="size-3.5 text-emerald-600" />
               ) : (
                 <Copy className="size-3.5" />
-              )}
-              Copy direct image link
-            </button>
+              )}{tr("Copy direct image link")}</button>
 
             <a
               href={data.shortUrl}
               target="_blank"
               rel="noreferrer"
               className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Open link <ExternalLink className="size-3.5" />
+            >{tr("Open link")}{" "}<ExternalLink className="size-3.5" />
             </a>
           </div>
         )}
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        Powered by <span className="font-medium text-foreground/70">{config.appName}</span>
+      <p className="text-xs text-muted-foreground">{tr("Powered by")}{" "}<span className="font-medium text-foreground/70">{config.appName}</span>
       </p>
     </div>
   );

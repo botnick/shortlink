@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SceneObject, SortPayload } from "@shared/captcha";
 import { HitArea, ShapeGlyph, useGameSurface } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 /** "Tap the stars from smallest to largest" — three taps, in your order. Every
@@ -53,7 +54,7 @@ export function SortGame({ game, rec, disabled, onAnswer }: GameProps) {
           <HitArea
             key={o.id}
             obj={o}
-            label={`game piece, size ${Math.round(o.size * 10)}`}
+            label={tr("game piece, size {0}", { 0: Math.round(o.size * 10) })}
             disabled={disabled}
             focused={focusedId === o.id}
             onFocusChange={(f) => setFocusedId(f ? o.id : null)}

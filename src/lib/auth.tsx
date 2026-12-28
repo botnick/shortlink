@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { UserDTO } from "@shared/types";
+import { tr } from "@/i18n";
 import { api, setUnauthorizedHandler } from "./api";
 
 /** Handed back when the password was right but a code is still needed. */
@@ -110,6 +111,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within an AuthProvider");
+  if (!ctx) throw new Error(tr("useAuth must be used within an AuthProvider"));
   return ctx;
 }

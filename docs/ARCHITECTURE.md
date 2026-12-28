@@ -98,6 +98,24 @@ database read. A click limit does need one exact counter: those links, and only 
 Object that hands out the remaining clicks one at a time. The A/B side is a hash of the link and the
 visitor's salted IP hash. Country and device rules are applied first and stay out of the test.
 
+**Link pages.** A link page is an ordinary link with a `page` (title, theme, buttons) instead of a
+destination, so slugs, custom domains, passwords, schedules, QR codes and the KV cache work unchanged.
+`shared/bioPage.ts` turns it into plain HTML with no script, in about 0.01 ms. A button points at
+`/<slug>?b=<id>`: the Worker logs the tap (`source = 'tap'`, `variant = <id>`) and redirects. Taps are listed
+per button and left out of every click total, because the visit was already counted.
+
+**Shared projects.** Links in a project always belong to its owner, whoever made them, so the owner's domains,
+quota and webhooks apply and removing a member never removes links. `worker/lib/access.ts` is the one place that
+decides who may see or edit a link; a stranger gets the same 404 as for a link that doesn't exist. Invitations
+and password resets are one-time links (`worker/lib/oneTimeLinks.ts`): only a hash is stored, and the token
+sits after `#`, so it never reaches a server log.
+
+**Languages.** The English text is the key (`src/i18n`). The Thai dictionary is a separate file that only
+Thai visitors download, and the Worker does no translation work. Text the server writes is translated on arrival.
+
+**Installed app.** `/manifest.webmanifest` is built from the branding settings. `public/sw.js` keeps the hashed
+`/assets/*` files on the phone and shows a notice when the dashboard is opened offline. It never touches short links.
+
 **Hourly cron.** Dead-link checks and webhook retries run every hour; cleanup jobs run in the 03:00 UTC
 one. Together they stay below the free plan's 50 outgoing requests per run.
 

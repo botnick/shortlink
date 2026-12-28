@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsCard } from "./SettingsCard";
 import type { SettingsDTO } from "@shared/types";
+import { tr } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 /** Registration master switch. Unlike the other cards it has no draft form —
@@ -24,9 +25,9 @@ export function RegistrationCard({
     setSaving(true);
     try {
       await patch({ registrationEnabled: value });
-      toast.success(value ? "Registration opened" : "Registration closed");
+      toast.success(value ? tr("Registration opened") : tr("Registration closed"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -34,13 +35,13 @@ export function RegistrationCard({
 
   return (
     <SettingsCard
-      title="Registration"
-      description="When closed, new accounts can’t be created."
+      title={tr("Registration")}
+      description={tr("When closed, new accounts can’t be created.")}
       loading={false}
     >
       <label className="flex cursor-pointer items-center justify-between gap-4">
         <span className="text-sm">
-          {settings?.registrationEnabled ? "Sign-ups are open" : "Sign-ups are closed"}
+          {settings?.registrationEnabled ? tr("Sign-ups are open") : tr("Sign-ups are closed")}
         </span>
         {loading || !settings ? (
           <Skeleton className="h-5 w-9 rounded-full" />

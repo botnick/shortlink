@@ -25,6 +25,9 @@
     "test:ai": "tsx tests/ai-assistant.ts",
     "test:captcha:attack": "tsx tests/captcha-attack.ts",
     "test:links": "tsx tests/link-features.ts",
+    "test:sharing": "tsx tests/sharing-pages.ts",
+    "test:email": "tsx tests/email.ts",
+    "test:i18n": "tsx tests/i18n.ts",
     "test:captcha:risk": "tsx tests/captcha-risk.ts"
   },
   "dependencies": {

@@ -1,12 +1,15 @@
 import { Link, Outlet, useNavigate } from "react-router-dom";
-import { ChevronDown, Globe, KeyRound, LayoutDashboard, LogOut, Shield, User } from "lucide-react";
+import { ChevronDown, Download, Globe, KeyRound, LayoutDashboard, LogOut, Shield, User } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { useInstall } from "@/lib/install";
 import { useConfig } from "@/lib/config";
 import { Logo } from "@/components/Logo";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { tr } from "@/i18n";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,14 +23,15 @@ export function Layout() {
   const { user, logout } = useAuth();
   const { config } = useConfig();
   const navigate = useNavigate();
+  const { way, install } = useInstall();
 
   async function handleLogout() {
     try {
       await logout();
-      toast.success("Signed out");
+      toast.success(tr("Signed out"));
       navigate("/login");
     } catch {
-      toast.error("Couldn't sign out");
+      toast.error(tr("Couldn't sign out"));
     }
   }
 
@@ -39,6 +43,7 @@ export function Layout() {
             <Logo />
           </Link>
           <div className="flex items-center gap-1">
+            <LanguageToggle />
             <ThemeToggle />
             {user ? (
               <DropdownMenu>
@@ -59,54 +64,52 @@ export function Layout() {
                       {user.email}
                     </span>
                     {user.role === "admin" && (
-                      <Badge variant="default" className="w-fit">
-                        Admin
-                      </Badge>
+                      <Badge variant="default" className="w-fit">{tr("Admin")}</Badge>
                     )}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
                     <Link to="/dashboard">
-                      <LayoutDashboard />
-                      Dashboard
-                    </Link>
+                      <LayoutDashboard />{tr("Dashboard")}</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/domains">
-                      <Globe />
-                      Domains
-                    </Link>
+                      <Globe />{tr("Domains")}</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/apikeys">
-                      <KeyRound />
-                      API keys
-                    </Link>
+                      <KeyRound />{tr("API keys")}</Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/account">
-                      <User />
-                      Account
-                    </Link>
+                      <User />{tr("Account")}</Link>
                   </DropdownMenuItem>
                   {user.role === "admin" && (
                     <DropdownMenuItem asChild>
                       <Link to="/admin">
-                        <Shield />
-                        Admin
-                      </Link>
+                        <Shield />{tr("Admin")}</Link>
+                    </DropdownMenuItem>
+                  )}
+                  {way && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        way === "prompt"
+                          ? install()
+                          : toast.message(tr("On iPhone: tap Share, then “Add to Home Screen”."), { duration: 10_000 })
+                      }
+                    >
+                      <Download />
+                      {tr("Install app")}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onClick={handleLogout}>
-                    <LogOut />
-                    Sign out
-                  </DropdownMenuItem>
+                    <LogOut />{tr("Sign out")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
               <Button asChild size="sm">
-                <Link to="/login">Sign in</Link>
+                <Link to="/login">{tr("Sign in")}</Link>
               </Button>
             )}
           </div>
@@ -119,10 +122,10 @@ export function Layout() {
 
       <footer className="border-t py-6">
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-2 px-4 text-center text-xs text-muted-foreground sm:flex-row sm:justify-between">
-          <span>{config.appName} — a fast, clean URL shortener.</span>
+          <span>{tr("{0} — a fast, clean URL shortener.", { 0: config.appName })}</span>
           <span className="flex items-center gap-3">
-            <Link to="/terms" className="hover:text-foreground">Terms</Link>
-            <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
+            <Link to="/terms" className="hover:text-foreground">{tr("Terms")}</Link>
+            <Link to="/privacy" className="hover:text-foreground">{tr("Privacy")}</Link>
           </span>
         </div>
       </footer>

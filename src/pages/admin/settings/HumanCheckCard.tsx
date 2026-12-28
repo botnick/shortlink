@@ -14,17 +14,18 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SettingsCard } from "./SettingsCard";
+import { tr } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 const GAME_LABELS: Record<(typeof POOL_GAME_TYPES)[number], string> = {
-  "motion-tap": "Tap the odd motion",
-  slide: "Slide to notch",
-  "drag-target": "Drag to target",
-  "tap-match": "Tap the shape",
-  rotate: "Rotate the arrow",
-  connect: "Connect the pair",
-  "sort-3": "Sort by size",
-  "path-trace": "Trace the path",
+  "motion-tap": tr("Tap the odd motion"),
+  slide: tr("Slide to notch"),
+  "drag-target": tr("Drag to target"),
+  "tap-match": tr("Tap the shape"),
+  rotate: tr("Rotate the arrow"),
+  connect: tr("Connect the pair"),
+  "sort-3": tr("Sort by size"),
+  "path-trace": tr("Trace the path"),
 };
 
 export function HumanCheckCard({
@@ -38,12 +39,9 @@ export function HumanCheckCard({
 }) {
   return (
     <SettingsCard
-      title="Human check (sign-in & sign-up)"
+      title={tr("Human check (sign-in & sign-up)")}
       description={
-        <>
-          Interactive game CAPTCHA backed by proof-of-work. All decisions are
-          made server-side; tokens are one-time and bound to the action.
-        </>
+        <>{tr("Interactive game CAPTCHA backed by proof-of-work. All decisions are made server-side; tokens are one-time and bound to the action.")}</>
       }
       loading={loading}
     >
@@ -118,9 +116,9 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
         captchaReputation,
         captchaRegisterGame,
       });
-      toast.success("Human check saved");
+      toast.success(tr("Human check saved"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -130,82 +128,66 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
     <form onSubmit={save} className="space-y-4">
       <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
         <div>
-          <p className="text-sm font-medium">Enforce risk blocking</p>
-          <p className="text-xs text-muted-foreground">
-            Off = shadow mode: high-risk attempts are logged but still pass.
-            Watch the activity below, then turn on. The game is always required.
-          </p>
+          <p className="text-sm font-medium">{tr("Enforce risk blocking")}</p>
+          <p className="text-xs text-muted-foreground">{tr("Off = shadow mode: high-risk attempts are logged but still pass. Watch the activity below, then turn on. The game is always required.")}</p>
         </div>
         <Switch
           checked={captchaEnforce}
           onCheckedChange={setCaptchaEnforce}
-          aria-label="Enforce risk blocking"
+          aria-label={tr("Enforce risk blocking")}
         />
       </div>
 
       <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
         <div>
-          <p className="text-sm font-medium">TLS transport binding</p>
-          <p className="text-xs text-muted-foreground">
-            Adds a small, capped risk signal when the connection's TLS
-            fingerprint (from Cloudflare's edge) shifts between challenge and
-            redemption, or a browser UA rides an antique TLS version. Soft only —
-            never blocks a real reconnect. Inert without Cloudflare in front.
-          </p>
+          <p className="text-sm font-medium">{tr("TLS transport binding")}</p>
+          <p className="text-xs text-muted-foreground">{tr("Adds a small, capped risk signal when the connection's TLS fingerprint (from Cloudflare's edge) shifts between challenge and redemption, or a browser UA rides an antique TLS version. Soft only — never blocks a real reconnect. Inert without Cloudflare in front.")}</p>
         </div>
         <Switch
           checked={captchaTransportBind}
           onCheckedChange={setCaptchaTransportBind}
-          aria-label="TLS transport binding"
+          aria-label={tr("TLS transport binding")}
         />
       </div>
 
       <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
         <div>
-          <p className="text-sm font-medium">Abuse reputation</p>
-          <p className="text-xs text-muted-foreground">
-            Recent failed checks from the same IP (and, weakly, the same network)
-            add a small, capped risk so a grinding bot is blocked sooner — on top
-            of the proof-of-work it already escalates. A real visitor has no
-            failures, so they score nothing. Off makes it inert.
-          </p>
+          <p className="text-sm font-medium">{tr("Abuse reputation")}</p>
+          <p className="text-xs text-muted-foreground">{tr("Recent failed checks from the same IP (and, weakly, the same network) add a small, capped risk so a grinding bot is blocked sooner — on top of the proof-of-work it already escalates. A real visitor has no failures, so they score nothing. Off makes it inert.")}</p>
         </div>
         <Switch
           checked={captchaReputation}
           onCheckedChange={setCaptchaReputation}
-          aria-label="Abuse reputation"
+          aria-label={tr("Abuse reputation")}
         />
       </div>
 
       <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
         <div>
-          <p className="text-sm font-medium">Always play one game on sign-up</p>
-          <p className="text-xs text-muted-foreground">
-            In Invisible mode, sign-in can still pass silently but new accounts
-            solve one short game. Turn off to let sign-ups pass silently too.
-          </p>
+          <p className="text-sm font-medium">{tr("Always play one game on sign-up")}</p>
+          <p className="text-xs text-muted-foreground">{tr("In Invisible mode, sign-in can still pass silently but new accounts solve one short game. Turn off to let sign-ups pass silently too.")}</p>
         </div>
         <Switch
           checked={captchaRegisterGame}
           onCheckedChange={setCaptchaRegisterGame}
-          aria-label="Always play one game on sign-up"
+          aria-label={tr("Always play one game on sign-up")}
         />
       </div>
 
       {captchaStats && (
         <div className="rounded-lg border bg-background p-3 text-xs">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="font-medium">Live activity</span>
+            <span className="font-medium">{tr("Live activity")}</span>
             <span className="text-muted-foreground">{String(captchaStats.window)}</span>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {[
-              ["total", "Total"],
-              ["done", "Passed"],
-              ["locked", "Locked"],
-              ["wouldBlockAtThreshold", "≥ block risk"],
-              ["avgRisk", "Avg risk"],
-              ["maxRisk", "Max risk"],
+              ["total", tr("Total")],
+              ["done", tr("Passed")],
+              ["locked", tr("Locked")],
+              ["wouldBlockAtThreshold", tr("≥ block risk")],
+              ["avgRisk", tr("Avg risk")],
+              ["maxRisk", tr("Max risk")],
             ].map(([k, label]) => (
               <div key={k} className="rounded-md bg-muted/40 p-2 text-center">
                 <div className="text-base font-semibold tabular-nums">
@@ -217,14 +199,12 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           </div>
           <p className="mt-2 text-[10px] text-muted-foreground">
             {captchaStats.enforcing
-              ? "Enforcing: attempts at/above block risk are rejected."
-              : "Shadow mode: nothing is blocked — “≥ block risk” is what enforcing WOULD reject."}
+              ? tr("Enforcing: attempts at/above block risk are rejected.")
+              : tr("Shadow mode: nothing is blocked — “≥ block risk” is what enforcing WOULD reject.")}
           </p>
           {captchaStats.deception ? (
             <div className="mt-2 border-t pt-2">
-              <div className="mb-1 text-[10px] font-medium text-muted-foreground">
-                Deception traps (decoys / fake bypass / forged tokens)
-              </div>
+              <div className="mb-1 text-[10px] font-medium text-muted-foreground">{tr("Deception traps (decoys / fake bypass / forged tokens)")}</div>
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
                 {Object.entries(captchaStats.deception as Record<string, number>).map(
                   ([k, v]) => (
@@ -241,27 +221,22 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
       )}
 
       <div className="space-y-1.5">
-        <Label htmlFor="hcMode">Mode</Label>
+        <Label htmlFor="hcMode">{tr("Mode")}</Label>
         <select
           id="hcMode"
           value={challengeMode}
           onChange={(e) => setChallengeMode(e.target.value as VerificationMode)}
           className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <option value="game-only">Game — everyone plays (no silent pass)</option>
-          <option value="invisible">
-            Invisible — silent check; an easy game only when unsure
-          </option>
-          <option value="disabled">Disabled</option>
+          <option value="game-only">{tr("Game — everyone plays (no silent pass)")}</option>
+          <option value="invisible">{tr("Invisible — silent check; an easy game only when unsure")}</option>
+          <option value="disabled">{tr("Disabled")}</option>
         </select>
-        <p className="text-[11px] text-muted-foreground">
-          In Game mode there is no silent pass — risk can make a retry
-          harder, never skip the game.
-        </p>
+        <p className="text-[11px] text-muted-foreground">{tr("In Game mode there is no silent pass — risk can make a retry harder, never skip the game.")}</p>
       </div>
 
       <div className="space-y-1.5">
-        <Label>Enabled games</Label>
+        <Label>{tr("Enabled games")}</Label>
         <div className="grid gap-2 sm:grid-cols-2">
           {POOL_GAME_TYPES.map((g) => {
             const checked = captchaGames.includes(g);
@@ -287,16 +262,12 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
             );
           })}
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          The last game is always “Link the drifting patches”, the only one whose
-          answer never reaches the browser. The others are used as warm-ups when
-          “Games per challenge” is above 1.
-        </p>
+        <p className="text-[11px] text-muted-foreground">{tr("The last game is always “Tap the odd motion”, the only one whose answer never reaches the browser. The others are used as warm-ups when “Games per challenge” is above 1.")}</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="powBits">Proof-of-work difficulty (bits)</Label>
+          <Label htmlFor="powBits">{tr("Proof-of-work difficulty (bits)")}</Label>
           <Input
             id="powBits"
             type="number"
@@ -305,14 +276,10 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
             value={powDifficulty}
             onChange={(e) => setPowDifficulty(Number(e.target.value))}
           />
-          <p className="text-[11px] text-muted-foreground">
-            Silent CPU cost per attempt, solved in a Web Worker (~tens of ms
-            at 16). Each +1 doubles it; failures escalate it automatically.
-            14–18 recommended; 0 turns the layer off.
-          </p>
+          <p className="text-[11px] text-muted-foreground">{tr("Silent CPU cost per attempt, solved in a Web Worker (~tens of ms at 16). Each +1 doubles it; failures escalate it automatically. 14–18 recommended; 0 turns the layer off.")}</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcTolerance">Touch tolerance</Label>
+          <Label htmlFor="hcTolerance">{tr("Touch tolerance")}</Label>
           <select
             id="hcTolerance"
             value={captchaTolerance}
@@ -321,17 +288,14 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
             }
             className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <option value="lenient">Lenient — most forgiving (default)</option>
-            <option value="standard">Standard</option>
-            <option value="strict">Strict</option>
+            <option value="lenient">{tr("Lenient — most forgiving (default)")}</option>
+            <option value="standard">{tr("Standard")}</option>
+            <option value="strict">{tr("Strict")}</option>
           </select>
-          <p className="text-[11px] text-muted-foreground">
-            How forgiving the geometry is for shaky hands. Lenient minimizes
-            false rejections.
-          </p>
+          <p className="text-[11px] text-muted-foreground">{tr("How forgiving the geometry is for shaky hands. Lenient minimizes false rejections.")}</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcChTtl">Challenge lifetime (seconds)</Label>
+          <Label htmlFor="hcChTtl">{tr("Challenge lifetime (seconds)")}</Label>
           <Input
             id="hcChTtl"
             type="number"
@@ -342,7 +306,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcTokTtl">Token lifetime (seconds)</Label>
+          <Label htmlFor="hcTokTtl">{tr("Token lifetime (seconds)")}</Label>
           <Input
             id="hcTokTtl"
             type="number"
@@ -353,7 +317,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcRetries">Retries per game</Label>
+          <Label htmlFor="hcRetries">{tr("Retries per game")}</Label>
           <Input
             id="hcRetries"
             type="number"
@@ -364,7 +328,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcEvents">Max interaction events</Label>
+          <Label htmlFor="hcEvents">{tr("Max interaction events")}</Label>
           <Input
             id="hcEvents"
             type="number"
@@ -375,7 +339,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcRiskMed">Risk: log from score</Label>
+          <Label htmlFor="hcRiskMed">{tr("Risk: log from score")}</Label>
           <Input
             id="hcRiskMed"
             type="number"
@@ -386,7 +350,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcRiskHigh">Risk: reject from score</Label>
+          <Label htmlFor="hcRiskHigh">{tr("Risk: reject from score")}</Label>
           <Input
             id="hcRiskHigh"
             type="number"
@@ -395,12 +359,10 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
             value={captchaRiskHigh}
             onChange={(e) => setCaptchaRiskHigh(Number(e.target.value))}
           />
-          <p className="text-[11px] text-muted-foreground">
-            Signals are weighted so no single one reaches this on its own.
-          </p>
+          <p className="text-[11px] text-muted-foreground">{tr("Signals are weighted so no single one reaches this on its own.")}</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcMinG">Games per challenge</Label>
+          <Label htmlFor="hcMinG">{tr("Games per challenge")}</Label>
           <Input
             id="hcMinG"
             type="number"
@@ -409,12 +371,10 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
             value={captchaMinGames}
             onChange={(e) => setCaptchaMinGames(Number(e.target.value))}
           />
-          <p className="text-[11px] text-muted-foreground">
-            How many short games everyone plays (1 = one game).
-          </p>
+          <p className="text-[11px] text-muted-foreground">{tr("How many short games everyone plays (1 = one game).")}</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcCreate">Challenges / minute / IP</Label>
+          <Label htmlFor="hcCreate">{tr("Challenges / minute / IP")}</Label>
           <Input
             id="hcCreate"
             type="number"
@@ -424,7 +384,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="hcVerify">Verifies / minute / IP</Label>
+          <Label htmlFor="hcVerify">{tr("Verifies / minute / IP")}</Label>
           <Input
             id="hcVerify"
             type="number"
@@ -436,9 +396,7 @@ function HumanCheckForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
       </div>
 
       <Button type="submit" disabled={saving}>
-        {saving && <Loader2 className="animate-spin" />}
-        Save
-      </Button>
+        {saving && <Loader2 className="animate-spin" />}{tr("Save")}</Button>
     </form>
   );
 }

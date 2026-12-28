@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { KeyRound, Link2, MoreHorizontal, Plus, Search, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Link2, MoreHorizontal, Plus, Search, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { tr, trx } from "@/i18n";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,24 +41,40 @@ export function AdminTeam() {
   });
 
   const [addOpen, setAddOpen] = useState(false);
+  const [resetLink, setResetLink] = useState("");
   const [resetUser, setResetUser] = useState<AdminUserDTO | null>(null);
 
   async function setRole(u: AdminUserDTO, role: Role) {
     try {
       await api.patch(`/admin/users/${u.id}`, { role });
       list.patchItem((x) => x.id === u.id, (x) => ({ ...x, role }));
-      toast.success(role === "admin" ? `${u.email} is now an admin` : `${u.email} is no longer an admin`);
+      toast.success(role === "admin" ? tr("{0} is now an admin", { 0: u.email }) : tr("{0} is no longer an admin", { 0: u.email }));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
+    }
+  }
+
+  // Lets someone back in without the admin ever knowing the new password.
+  async function copyResetLink(u: AdminUserDTO) {
+    try {
+      const { url } = await api.post<{ url: string }>(`/admin/users/${u.id}/reset-link`);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success(tr("Reset link copied. Send it to {0}; it works once, for 24 hours.", { 0: u.email }));
+      } catch {
+        setResetLink(url); // clipboard refused: show it to copy by hand
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : tr("Something went wrong"));
     }
   }
 
   async function removeUser(u: AdminUserDTO) {
     if (
       !(await confirm({
-        title: `Delete ${u.email}?`,
-        description: "This removes their account and links.",
-        confirmLabel: "Delete",
+        title: tr("Delete {0}?", { 0: u.email }),
+        description: tr("This removes their account and links."),
+        confirmLabel: tr("Delete"),
         destructive: true,
       }))
     )
@@ -65,9 +82,9 @@ export function AdminTeam() {
     try {
       await api.delete(`/admin/users/${u.id}`);
       list.removeItem((x) => x.id === u.id);
-      toast.success("User deleted");
+      toast.success(tr("User deleted"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Delete failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Delete failed"));
     }
   }
 
@@ -79,11 +96,11 @@ export function AdminTeam() {
           <input
             value={list.query}
             onChange={(e) => list.setQuery(e.target.value)}
-            placeholder="Search by email…"
+            placeholder={tr("Search by email…")}
             className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
-        <Button onClick={() => setAddOpen(true)}><Plus /> Add member</Button>
+        <Button onClick={() => setAddOpen(true)}><Plus />{" "}{tr("Add member")}</Button>
       </div>
 
       {list.loading ? (
@@ -91,9 +108,7 @@ export function AdminTeam() {
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}
         </div>
       ) : list.items.length === 0 ? (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">
-          No members found.
-        </p>
+        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{tr("No members found.")}</p>
       ) : (
         <ul className="space-y-2">
           {list.items.map((u) => {
@@ -103,16 +118,16 @@ export function AdminTeam() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{u.email}</div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    <Badge variant={u.role === "admin" ? "default" : "muted"}>{u.role}</Badge>
-                    {u.isPrimary && <Badge variant="secondary">Primary</Badge>}
-                    {isSelf && <span>you</span>}
-                    <span>{u.linkCount} link{u.linkCount === 1 ? "" : "s"}</span>
-                    <span>· joined {formatDate(u.createdAt)}</span>
+                    <Badge variant={u.role === "admin" ? "default" : "muted"}>{tr(u.role)}</Badge>
+                    {u.isPrimary && <Badge variant="secondary">{tr("Primary")}</Badge>}
+                    {isSelf && <span>{tr("you")}</span>}
+                    <span>{tr("{0} link{1}", { 0: u.linkCount, 1: u.linkCount === 1 ? "" : "s" })}</span>
+                    <span>{tr("· joined {0}", { 0: formatDate(u.createdAt) })}</span>
                   </div>
                 </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="User actions" title="More actions"><MoreHorizontal /></Button>
+                    <Button variant="ghost" size="icon" aria-label={tr("User actions")} title={tr("More actions")}><MoreHorizontal /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent>
                     {u.linkCount > 0 && (
@@ -123,19 +138,19 @@ export function AdminTeam() {
                           )
                         }
                       >
-                        <Link2 /> View links
-                      </DropdownMenuItem>
+                        <Link2 />{" "}{tr("View links")}</DropdownMenuItem>
                     )}
-                    <DropdownMenuItem onClick={() => setResetUser(u)}><KeyRound /> Reset password</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setResetUser(u)}><KeyRound />{" "}{tr("Reset password")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => void copyResetLink(u)}><Copy />{" "}{tr("Copy reset link")}</DropdownMenuItem>
                     {!u.isPrimary && !isSelf && (
                       <>
                         {u.role === "user" ? (
-                          <DropdownMenuItem onClick={() => setRole(u, "admin")}><ShieldCheck /> Make admin</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setRole(u, "admin")}><ShieldCheck />{" "}{tr("Make admin")}</DropdownMenuItem>
                         ) : (
-                          <DropdownMenuItem onClick={() => setRole(u, "user")}><ShieldOff /> Remove admin</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setRole(u, "user")}><ShieldOff />{" "}{tr("Remove admin")}</DropdownMenuItem>
                         )}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onClick={() => removeUser(u)}><Trash2 /> Delete user</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onClick={() => removeUser(u)}><Trash2 />{" "}{tr("Delete user")}</DropdownMenuItem>
                       </>
                     )}
                   </DropdownMenuContent>
@@ -149,12 +164,18 @@ export function AdminTeam() {
       {list.hasMore && (
         <div className="flex justify-center">
           <Button variant="outline" onClick={list.loadMore} disabled={list.loadingMore}>
-            {list.loadingMore ? "Loading…" : "Load more"}
+            {list.loadingMore ? tr("Loading…") : tr("Load more")}
           </Button>
         </div>
       )}
 
       <AddMemberDialog open={addOpen} onOpenChange={setAddOpen} onAdded={(u) => list.addItem(u)} />
+      <Dialog open={resetLink !== ""} onOpenChange={(o) => !o && setResetLink("")}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{tr("Copy reset link")}</DialogTitle></DialogHeader>
+          <Input readOnly value={resetLink} aria-label={tr("Copy reset link")} onFocus={(e) => e.target.select()} />
+        </DialogContent>
+      </Dialog>
       <ResetPasswordDialog user={resetUser} onOpenChange={(o) => !o && setResetUser(null)} />
     </div>
   );
@@ -179,12 +200,12 @@ function AddMemberDialog({
     setSaving(true);
     try {
       const { user } = await api.post<{ user: AdminUserDTO }>("/admin/users", { email, password, role });
-      toast.success(`${user.email} added`);
+      toast.success(tr("{0} added", { 0: user.email }));
       setEmail(""); setPassword(""); setRole("user");
       onOpenChange(false);
       onAdded(user);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't add member");
+      toast.error(err instanceof ApiError ? err.message : tr("Couldn't add member"));
     } finally {
       setSaving(false);
     }
@@ -193,28 +214,28 @@ function AddMemberDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Add member</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{tr("Add member")}</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="m-email">Email</Label>
+            <Label htmlFor="m-email">{tr("Email")}</Label>
             <Input id="m-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="m-pass">Password</Label>
-            <Input id="m-pass" type="text" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+            <Label htmlFor="m-pass">{tr("Password")}</Label>
+            <Input id="m-pass" type="text" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={tr("At least 8 characters")} />
           </div>
           <div className="space-y-2">
-            <Label>Role</Label>
+            <Label>{tr("Role")}</Label>
             <div className="flex gap-1 rounded-lg bg-muted p-1">
               {(["user", "admin"] as Role[]).map((r) => (
                 <button key={r} type="button" onClick={() => setRole(r)}
                   className={role === r ? "flex-1 rounded-md bg-card px-3 py-1.5 text-sm font-medium shadow-sm" : "flex-1 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground"}>
-                  {r}
+                  {tr(r)}
                 </button>
               ))}
             </div>
           </div>
-          <Button type="submit" className="w-full" disabled={saving}>{saving ? "Adding…" : "Add member"}</Button>
+          <Button type="submit" className="w-full" disabled={saving}>{saving ? tr("Adding…") : tr("Add member")}</Button>
         </form>
       </DialogContent>
     </Dialog>
@@ -237,11 +258,11 @@ function ResetPasswordDialog({
     setSaving(true);
     try {
       await api.post(`/admin/users/${user.id}/password`, { password });
-      toast.success(`Password reset — ${user.email} was signed out`);
+      toast.success(tr("Password reset — {0} was signed out", { 0: user.email }));
       setPassword("");
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Reset failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Reset failed"));
     } finally {
       setSaving(false);
     }
@@ -250,17 +271,14 @@ function ResetPasswordDialog({
   return (
     <Dialog open={user !== null} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Reset password</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{tr("Reset password")}</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Set a new password for <span className="font-medium">{user?.email}</span>. They’ll be
-            signed out of all sessions.
-          </p>
+          <p className="text-sm text-muted-foreground">{trx("Set a new password for {0}. They’ll be signed out of all sessions.", { 0: <span className="font-medium">{user?.email}</span> })}</p>
           <div className="space-y-2">
-            <Label htmlFor="r-pass">New password</Label>
-            <Input id="r-pass" type="text" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+            <Label htmlFor="r-pass">{tr("New password")}</Label>
+            <Input id="r-pass" type="text" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={tr("At least 8 characters")} />
           </div>
-          <Button type="submit" className="w-full" disabled={saving}>{saving ? "Saving…" : "Reset password"}</Button>
+          <Button type="submit" className="w-full" disabled={saving}>{saving ? tr("Saving…") : tr("Reset password")}</Button>
         </form>
       </DialogContent>
     </Dialog>

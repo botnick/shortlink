@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { AppleLogo, AndroidLogo } from "@/components/icons";
 import { Collapsible } from "@/components/link-editor/Collapsible";
 import { DestinationPreview } from "@/components/link-editor/DestinationPreview";
+import { tr, trx } from "@/i18n";
 import type { LinkEditorForm } from "./useLinkEditorForm";
 
 /** The progressive-disclosure advanced sections (UTM tracking, device routing,
@@ -78,31 +79,30 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
           {/* Campaign tracking (UTM) */}
           <Collapsible
             icon={Megaphone}
-            title="Campaign tracking (UTM)"
+            title={tr("Campaign tracking (UTM)")}
             summary={
               utmCount > 0
-                ? `${utmCount} parameter${utmCount > 1 ? "s" : ""} set`
-                : "Tag traffic so your analytics tools attribute it"
+                ? tr("{0} parameter{1} set", { 0: utmCount, 1: utmCount > 1 ? "s" : "" })
+                : tr("Tag traffic so your analytics tools attribute it")
             }
             defaultOpen={utmCount > 0}
           >
             {!destValid && (
-              <p className="text-[11px] text-muted-foreground">Enter a valid URL above first.</p>
+              <p className="text-[11px] text-muted-foreground">{tr("Enter a valid URL above first.")}</p>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {UTM_KEYS.map((k) => (
                 <div key={k} className="space-y-1">
-                  <Label htmlFor={`utm_${k}`} className="text-[11px] text-muted-foreground">
-                    utm_{k}
+                  <Label htmlFor={`utm_${k}`} className="text-[11px] text-muted-foreground">{tr("utm_{0}", { 0: k })}
                   </Label>
                   <Input
                     id={`utm_${k}`}
                     disabled={!destValid}
                     placeholder={
                       k === "source"
-                        ? "newsletter"
+                        ? tr("newsletter")
                         : k === "medium"
-                          ? "email"
+                          ? tr("email")
                           : k === "campaign"
                             ? "spring_sale"
                             : ""
@@ -119,19 +119,19 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
           {/* Device targeting (deep links) */}
           <Collapsible
             icon={Smartphone}
-            title="Device targeting"
+            title={tr("Device targeting")}
             summary={
               deepCount > 0
-                ? `${deepCount} platform${deepCount > 1 ? "s" : ""} routed`
-                : "Open apps on mobile, web on desktop"
+                ? tr("{0} platform{1} routed", { 0: deepCount, 1: deepCount > 1 ? "s" : "" })
+                : tr("Open apps on mobile, web on desktop")
             }
             defaultOpen={deepCount > 0}
           >
             {(
               [
                 {
-                  label: "iOS",
-                  sub: "iPhone & iPad",
+                  label: tr("iOS"),
+                  sub: tr("iPhone & iPad"),
                   Icon: AppleLogo,
                   chip: "bg-foreground/5 text-foreground",
                   value: iosUrl,
@@ -139,8 +139,8 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                   ph: "https://apps.apple.com/app/…",
                 },
                 {
-                  label: "Android",
-                  sub: "Phones & tablets",
+                  label: tr("Android"),
+                  sub: tr("Phones & tablets"),
                   Icon: AndroidLogo,
                   chip: "bg-emerald-500/10 text-emerald-600",
                   value: androidUrl,
@@ -148,8 +148,8 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                   ph: "https://play.google.com/store/apps/…",
                 },
                 {
-                  label: "Desktop",
-                  sub: "Windows · macOS · Linux",
+                  label: tr("Desktop"),
+                  sub: tr("Windows · macOS · Linux"),
                   Icon: Monitor,
                   chip: "bg-sky-500/10 text-sky-600",
                   value: desktopUrl,
@@ -177,10 +177,9 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                     </div>
                     {routed ? (
                       <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
-                        <Check className="size-3" /> Routed
-                      </span>
+                        <Check className="size-3" />{" "}{tr("Routed")}</span>
                     ) : (
-                      <span className="shrink-0 text-[10px] text-muted-foreground">Uses default</span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">{tr("Uses default")}</span>
                     )}
                   </div>
                   <Input
@@ -189,33 +188,29 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                     value={p.value}
                     onChange={(e) => p.set(e.target.value)}
                     className="h-9"
-                    aria-label={`${p.label} deep link URL`}
+                    aria-label={tr("{0} deep link URL", { 0: p.label })}
                     aria-invalid={Boolean(p.value.trim() && !isHttpUrl(p.value))}
                   />
                   {p.value.trim() && !isHttpUrl(p.value) && (
-                    <p className="mt-1.5 text-[11px] text-red-600">
-                      Must be a valid http(s) URL.
-                    </p>
+                    <p className="mt-1.5 text-[11px] text-red-600">{tr("Must be a valid http(s) URL.")}</p>
                   )}
                 </div>
               );
             })}
             <div className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">
               <Link2 className="mt-0.5 size-3.5 shrink-0" />
-              <span>
-                Everyone else (and any platform left blank) goes to your destination above.
-              </span>
+              <span>{tr("Everyone else (and any platform left blank) goes to your destination above.")}</span>
             </div>
           </Collapsible>
 
           {/* Country routing */}
           <Collapsible
             icon={Globe}
-            title="Country routing"
+            title={tr("Country routing")}
             summary={
               geoRules.length > 0
-                ? `${geoRules.length} countr${geoRules.length > 1 ? "ies" : "y"} routed`
-                : "Send visitors to a different URL by country"
+                ? tr("{0} countr{1} routed", { 0: geoRules.length, 1: geoRules.length > 1 ? "ies" : "y" })
+                : tr("Send visitors to a different URL by country")
             }
             defaultOpen={geoRules.length > 0}
           >
@@ -235,10 +230,10 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                           ),
                         )
                       }
-                      placeholder="TH"
+                      placeholder={tr("TH")}
                       maxLength={2}
                       className="h-9 w-16 uppercase"
-                      aria-label={`Country code for rule ${i + 1}`}
+                      aria-label={tr("Country code for rule {0}", { 0: i + 1 })}
                     />
                     <div className="min-w-0 flex-1">
                       <Input
@@ -251,11 +246,11 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                         }
                         placeholder="https://example.com/th"
                         className="h-9"
-                        aria-label={`Destination for rule ${i + 1}`}
+                        aria-label={tr("Destination for rule {0}", { 0: i + 1 })}
                         aria-invalid={badUrl}
                       />
                       {badUrl && (
-                        <p className="mt-1 text-[11px] text-red-600">Must be a valid http(s) URL.</p>
+                        <p className="mt-1 text-[11px] text-red-600">{tr("Must be a valid http(s) URL.")}</p>
                       )}
                     </div>
                     <Button
@@ -264,7 +259,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                       size="icon"
                       className="size-9 shrink-0 text-muted-foreground"
                       onClick={() => setGeoRules(geoRules.filter((_, j) => j !== i))}
-                      aria-label={`Remove rule ${i + 1}`}
+                      aria-label={tr("Remove rule {0}", { 0: i + 1 })}
                     >
                       <Trash2 className="size-4" />
                     </Button>
@@ -278,27 +273,23 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                   size="sm"
                   onClick={() => setGeoRules([...geoRules, { country: "", url: "" }])}
                 >
-                  <Plus className="size-4" /> Add country
-                </Button>
+                  <Plus className="size-4" />{" "}{tr("Add country")}</Button>
               )}
             </div>
             <div className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">
               <Globe className="mt-0.5 size-3.5 shrink-0" />
-              <span>
-                Use 2-letter country codes (ISO-3166, e.g. TH, US, JP). A matching country wins over
-                device routing; everyone else uses the targets above.
-              </span>
+              <span>{tr("Use 2-letter country codes (ISO-3166, e.g. TH, US, JP). A matching country wins over device routing; everyone else uses the targets above.")}</span>
             </div>
           </Collapsible>
 
           {/* A/B split */}
           <Collapsible
             icon={Split}
-            title="A/B test"
+            title={tr("A/B test")}
             summary={
               variants.length > 0
-                ? `${variants.length + 1} destinations share the traffic`
-                : "Split visitors between destinations and compare"
+                ? tr("{0} destinations share the traffic", { 0: variants.length + 1 })
+                : tr("Split visitors between destinations and compare")
             }
             defaultOpen={variants.length > 0}
           >
@@ -306,7 +297,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm">
                   <span className="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-3 py-2 text-muted-foreground">
-                    {destination || "Your destination"}
+                    {destination || tr("Your destination")}
                   </span>
                   <span
                     className={cn(
@@ -329,7 +320,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                           onChange={(e) => setVariant(i, { url: e.target.value })}
                           placeholder="https://example.com/other-page"
                           className="h-9 min-w-0 flex-1"
-                          aria-label={`A/B destination ${i + 2}`}
+                          aria-label={tr("A/B destination {0}", { 0: i + 2 })}
                           aria-invalid={badUrl}
                         />
                         <div className="relative w-20 shrink-0">
@@ -340,7 +331,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                             value={v.weight || ""}
                             onChange={(e) => setVariant(i, { weight: Math.floor(Number(e.target.value)) })}
                             className="h-9 pr-7 text-right tabular-nums"
-                            aria-label={`Share of visitors for destination ${i + 2}, percent`}
+                            aria-label={tr("Share of visitors for destination {0}, percent", { 0: i + 2 })}
                           />
                           <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">
                             %
@@ -352,89 +343,82 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                           size="icon"
                           className="size-9 shrink-0 text-muted-foreground"
                           onClick={() => setVariants(variants.filter((_, j) => j !== i))}
-                          aria-label={`Remove destination ${i + 2}`}
+                          aria-label={tr("Remove destination {0}", { 0: i + 2 })}
                         >
                           <Trash2 className="size-4" />
                         </Button>
                       </div>
                       {badUrl && (
-                        <p className="mt-1 text-[11px] text-red-600">Must be a valid http(s) URL.</p>
+                        <p className="mt-1 text-[11px] text-red-600">{tr("Must be a valid http(s) URL.")}</p>
                       )}
                     </div>
                   );
                 })}
                 {mainShare < 0 && (
-                  <p className="text-[11px] text-red-600">Shares add up to more than 100%.</p>
+                  <p className="text-[11px] text-red-600">{tr("Shares add up to more than 100%.")}</p>
                 )}
               </div>
             )}
             {variants.length < 4 && (
               <Button type="button" variant="outline" size="sm" onClick={addVariant}>
-                <Plus className="size-4" /> Add destination
-              </Button>
+                <Plus className="size-4" />{" "}{tr("Add destination")}</Button>
             )}
-            <p className="text-[11px] text-muted-foreground">
-              The same visitor keeps getting the same page, without a cookie. Visitors matched by a
-              country or device rule stay out of the test. Compare results on the link’s stats page.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("The same visitor keeps getting the same page, without a cookie. Visitors matched by a country or device rule stay out of the test. Compare results on the link’s stats page.")}</p>
           </Collapsible>
 
           {/* Schedule and limits */}
           <Collapsible
             icon={CalendarClock}
-            title="Schedule and limits"
+            title={tr("Schedule and limits")}
             summary={
               limitCount > 0
                 ? [startsAt && "opening time", expiresAt && "expiry", maxClicks && "click limit"]
                     .filter(Boolean)
                     .join(", ") + " set"
-                : "Open later, expire, or stop after a number of clicks"
+                : tr("Open later, expire, or stop after a number of clicks")
             }
             defaultOpen={limitCount > 0 || Boolean(fallbackUrl)}
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label htmlFor="startsAt" className="text-xs">Opens</Label>
+                <Label htmlFor="startsAt" className="text-xs">{tr("Opens")}</Label>
                 <Input id="startsAt" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="h-9" />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="expiresAt" className="text-xs">Expires</Label>
+                <Label htmlFor="expiresAt" className="text-xs">{tr("Expires")}</Label>
                 <Input id="expiresAt" type="datetime-local" value={expiresAt} min={startsAt || undefined} onChange={(e) => setExpiresAt(e.target.value)} className="h-9" />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="maxClicks" className="text-xs">Click limit</Label>
-                <Input id="maxClicks" type="number" min={1} step={1} placeholder="Unlimited" value={maxClicks} onChange={(e) => setMaxClicks(e.target.value)} className="h-9" />
+                <Label htmlFor="maxClicks" className="text-xs">{tr("Click limit")}</Label>
+                <Input id="maxClicks" type="number" min={1} step={1} placeholder={tr("Unlimited")} value={maxClicks} onChange={(e) => setMaxClicks(e.target.value)} className="h-9" />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="fallbackUrl" className="text-xs">When it ends, send visitors to</Label>
-                <Input id="fallbackUrl" type="url" placeholder="“Link expired” page" value={fallbackUrl} onChange={(e) => setFallbackUrl(e.target.value)} className="h-9" aria-invalid={Boolean(fallbackUrl.trim() && !isHttpUrl(fallbackUrl))} />
+                <Label htmlFor="fallbackUrl" className="text-xs">{tr("When it ends, send visitors to")}</Label>
+                <Input id="fallbackUrl" type="url" placeholder={tr("“Link expired” page")} value={fallbackUrl} onChange={(e) => setFallbackUrl(e.target.value)} className="h-9" aria-invalid={Boolean(fallbackUrl.trim() && !isHttpUrl(fallbackUrl))} />
               </div>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Times use your device’s time zone. The limit counts every human click since the link was
-              created.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("Times use your device’s time zone. The limit counts every human click since the link was created.")}</p>
           </Collapsible>
 
           {/* Social preview */}
           <Collapsible
             icon={Share2}
-            title="Social preview"
+            title={tr("Social preview")}
             summary={
               previewMode === "off"
-                ? "No card — shares as a plain link"
+                ? tr("No card — shares as a plain link")
                 : previewMode === "destination"
-                  ? "Pulled from the destination page"
-                  : "Custom branded card"
+                  ? tr("Pulled from the destination page")
+                  : tr("Custom branded card")
             }
             defaultOpen={previewMode !== "off"}
           >
             <div className="flex gap-1 rounded-lg bg-muted p-1">
               {(
                 [
-                  ["off", "Off"],
-                  ["destination", "From page"],
-                  ["custom", "Custom"],
+                  ["off", tr("Off")],
+                  ["destination", tr("From page")],
+                  ["custom", tr("Custom")],
                 ] as [PreviewMode, string][]
               ).map(([m, label]) => (
                 <button
@@ -462,17 +446,11 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                 />
                 <p className="text-[11px] text-muted-foreground">
                   {destMeta && !destMeta.image ? (
-                    <>
-                      No image on <span className="font-medium">{previewDomain}</span> — we use your
-                      branded card instead, shared under{" "}
+                    <>{trx("No image on {0} — we use your branded card instead, shared under", { 0: <span className="font-medium">{previewDomain}</span> })}{" "}
                       <span className="font-medium">{shortHost}</span>.
                     </>
                   ) : (
-                    <>
-                      Auto-pulled from <span className="font-medium">{previewDomain}</span> but shared
-                      under <span className="font-medium">{shortHost}</span> — your brand stays on the
-                      card.
-                    </>
+                    <>{trx("Auto-pulled from {0} but shared under {1} — your brand stays on the card.", { 0: <span className="font-medium">{previewDomain}</span>, 1: <span className="font-medium">{shortHost}</span> })}</>
                   )}
                 </p>
               </div>
@@ -481,13 +459,13 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
             {previewMode === "custom" && (
               <div className="space-y-3">
                 <Input
-                  placeholder="Preview title"
+                  placeholder={tr("Preview title")}
                   value={ogTitle}
                   onChange={(e) => setOgTitle(e.target.value)}
                   maxLength={120}
                 />
                 <textarea
-                  placeholder="Preview description"
+                  placeholder={tr("Preview description")}
                   value={ogDescription}
                   onChange={(e) => setOgDescription(e.target.value)}
                   rows={2}
@@ -505,7 +483,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                         ogSource === s ? "bg-card shadow-sm" : "text-muted-foreground",
                       )}
                     >
-                      {s === "generate" ? "Generate image" : "Upload image"}
+                      {s === "generate" ? tr("Generate image") : tr("Upload image")}
                     </button>
                   ))}
                 </div>
@@ -515,7 +493,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                   <div className="space-y-2">
                     <div className="flex items-center gap-3">
                       <label className="cursor-pointer rounded-lg border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent">
-                        {ogImage ? "Replace image" : "Upload image"}
+                        {ogImage ? tr("Replace image") : tr("Upload image")}
                         <input
                           type="file"
                           accept="image/*"
@@ -528,29 +506,21 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
                           type="button"
                           onClick={() => setOgImage("")}
                           className="text-sm text-muted-foreground hover:text-foreground"
-                        >
-                          Remove
-                        </button>
+                        >{tr("Remove")}</button>
                       )}
                     </div>
                     {ogImage ? (
                       <img src={ogImage} alt="" className="aspect-[1.91/1] w-full rounded-lg border object-cover" />
                     ) : (
-                      <div className="flex aspect-[1.91/1] w-full items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground">
-                        Recommended 1200×630
-                      </div>
+                      <div className="flex aspect-[1.91/1] w-full items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground">{tr("Recommended 1200×630")}</div>
                     )}
                   </div>
                 )}
                 <p className="text-[11px] text-muted-foreground">
                   {ogSource === "generate" ? (
-                    <>
-                      Auto-built from <span className="font-medium">{previewDomain}</span> and badged with{" "}
-                      {config.ogLabel} — type above to override.
-                    </>
+                    <>{trx("Auto-built from {0} and badged with {1} — type above to override.", { 0: <span className="font-medium">{previewDomain}</span>, 1: config.ogLabel })}</>
                   ) : (
-                    <>
-                      Badged with <span className="font-medium">{config.ogLabel}</span> and shared under{" "}
+                    <>{trx("Badged with {0} and shared under", { 0: <span className="font-medium">{config.ogLabel}</span> })}{" "}
                       <span className="font-medium">{shortHost}</span>.
                     </>
                   )}
@@ -565,8 +535,7 @@ export function AdvancedSections({ form }: { form: LinkEditorForm }) {
           onClick={() => setShowAdvanced(true)}
           className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed p-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
         >
-          <Plus className="size-4" /> Add UTM, routing, A/B test, schedule & social card
-        </button>
+          <Plus className="size-4" />{" "}{tr("Add UTM, routing, A/B test, schedule & social card")}</button>
       )}
     </div>
   );

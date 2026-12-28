@@ -1,7 +1,12 @@
+import { tr, trServer } from "@/i18n";
+
 export class ApiError extends Error {
   status: number;
+  /** What the server wrote, in English; `message` is in the page's language. */
+  raw: string;
   constructor(status: number, message: string) {
-    super(message);
+    super(trServer(message));
+    this.raw = message;
     this.name = "ApiError";
     this.status = status;
   }
@@ -66,7 +71,7 @@ function extractError(body: unknown, status: number): string {
       }
     }
   }
-  return `Request failed (${status})`;
+  return tr("Request failed ({0})", { 0: status });
 }
 
 export const api = {

@@ -1,4 +1,5 @@
 import { useConfig, useShortHost } from "@/lib/config";
+import { tr } from "@/i18n";
 import type { UrlMetaDTO } from "@shared/types";
 
 /** Rich link-preview card as a platform unfurls our short link — source shown is
@@ -40,10 +41,10 @@ export function DestinationPreview({
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs text-muted-foreground">
             <span className="font-medium text-foreground/75">{shortHost}</span>
-            {source ? <span> · via {source}</span> : null}
+            {source ? <span>{" "}{tr("· via {0}", { 0: source })}</span> : null}
           </div>
           <div className="line-clamp-2 text-sm font-medium">
-            {loading && !meta ? "Loading preview…" : meta?.title || source}
+            {loading && !meta ? tr("Loading preview…") : meta?.title || source}
           </div>
           {meta?.description ? (
             <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{meta.description}</div>

@@ -1,3 +1,4 @@
+import { tr } from "@/i18n";
 import {
   createContext,
   useCallback,
@@ -57,6 +58,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useTheme(): ThemeState {
   const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme must be used within a ThemeProvider");
+  if (!ctx) throw new Error(tr("useTheme must be used within a ThemeProvider"));
   return ctx;
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_BRAND_COLOR } from "@shared/defaults";
 import { POOL_GAME_TYPES } from "@shared/captcha";
-import { WEBHOOK_EVENTS } from "@shared/types";
+import { MAX_PAGE_ITEMS, WEBHOOK_EVENTS } from "@shared/types";
 import { publicFetchUrl } from "./social";
 
 const httpUrl = z
@@ -56,6 +56,12 @@ export const registerSchema = z.object({
   ...challengeFields,
 });
 
+export const forgotSchema = z.object({
+  email: emailField,
+  lang: z.enum(["en", "th"]).default("en"),
+  ...challengeFields,
+});
+
 export const loginSchema = z.object({
   email: emailField,
   password: z.string().min(1).max(200),
@@ -84,6 +90,11 @@ export const createUserSchema = z.object({
 export const resetPasswordSchema = z.object({
   password: passwordField,
 });
+
+const oneTimeToken = z.string().regex(/^[0-9a-f]{64}$/, "This link isn’t complete");
+export const inviteTokenSchema = z.object({ token: oneTimeToken });
+export const memberRoleSchema = z.object({ role: z.enum(["editor", "viewer"]) });
+export const newPasswordSchema = z.object({ token: oneTimeToken, password: passwordField });
 
 export const bulkLinksSchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(500),
@@ -168,6 +179,11 @@ export const settingsSchema = z
     clicksRetentionDays: z.number().int().min(0).max(3650).optional(),
     linkHealthEnabled: z.boolean().optional(),
     webhooksEnabled: z.boolean().optional(),
+    maxProjectMembers: z.number().int().min(0).max(100).optional(),
+    // "" removes the saved key.
+    emailApiKey: z.string().trim().max(200).optional(),
+    emailFrom: z.union([z.literal(""), z.email("Enter a valid email address")]).optional(),
+    emailDailyLimit: z.number().int().min(0).max(100_000).optional(),
     maxWebhooksPerUser: z.number().int().min(1).max(20).optional(),
     exportMaxRows: z.number().int().min(0).max(1_000_000).optional(),
     ogTemplate: z
@@ -453,8 +469,29 @@ const variantsField = z
 // AI link assistant: just needs the destination to scrape + suggest from.
 export const assistLinkSchema = z.object({ destination: httpUrl });
 
+// A link page: the buttons shown at this address instead of a redirect.
+const pageField = z.object({
+  title: z.string().trim().min(1, "Give the page a name").max(80),
+  bio: z.string().trim().max(300),
+  theme: z.enum(["auto", "light", "dark"]),
+  color: brandColor,
+  items: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9]{6,12}$/),
+        label: z.string().trim().min(1, "Every button needs a name").max(80),
+        url: httpUrl,
+      }),
+    )
+    .min(1, "Add at least one button")
+    .max(MAX_PAGE_ITEMS)
+    .refine((a) => new Set(a.map((i) => i.id)).size === a.length, "Button ids must be unique"),
+});
+
 export const createLinkSchema = z.object({
-  destination: httpUrl,
+  // Left out for a link page, which has nowhere to redirect to.
+  destination: httpUrl.optional(),
+  page: pageField.optional(),
   iosUrl: deepLink.optional(),
   androidUrl: deepLink.optional(),
   desktopUrl: deepLink.optional(),
@@ -473,10 +510,11 @@ export const createLinkSchema = z.object({
   ogDescription: ogDescription.optional(),
   ogImage: ogImage.optional(),
   projectId: z.string().uuid().optional(),
-});
+}).refine((v) => v.destination || v.page, "Destination must be a valid http(s) URL");
 
 export const updateLinkSchema = z.object({
   destination: httpUrl.optional(),
+  page: pageField.optional(),
   iosUrl: deepLink.optional(),
   androidUrl: deepLink.optional(),
   desktopUrl: deepLink.optional(),
@@ -505,6 +543,7 @@ export const updateLinkSchema = z.object({
 export const slugCheckSchema = z.object({
   slug: z.string().trim(),
   domainId: linkDomainId.optional(),
+  projectId: z.string().uuid().optional(),
 });
 
 // Bulk import: many links at once (capped). Each row is validated independently;

@@ -8,16 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SettingsCard } from "./SettingsCard";
+import { tr } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 /** The branded error/status pages, in the order shown in the admin form. */
 const BRAND_ERROR_KINDS: { key: keyof BrandCopy["errors"]; label: string; code: string }[] = [
-  { key: "not-found", label: "Not found", code: "404" },
-  { key: "scheduled", label: "Not open yet", code: "404" },
-  { key: "expired", label: "Expired", code: "410" },
-  { key: "disabled", label: "Disabled", code: "410" },
-  { key: "rate-limited", label: "Rate limited", code: "429" },
-  { key: "error", label: "Server error", code: "500" },
+  { key: "not-found", label: tr("Not found"), code: "404" },
+  { key: "scheduled", label: tr("Not open yet"), code: "404" },
+  { key: "expired", label: tr("Expired"), code: "410" },
+  { key: "disabled", label: tr("Disabled"), code: "410" },
+  { key: "rate-limited", label: tr("Rate limited"), code: "429" },
+  { key: "error", label: tr("Server error"), code: "500" },
 ];
 
 const BRAND_TEXTAREA =
@@ -34,12 +35,9 @@ export function BrandPagesCard({
 }) {
   return (
     <SettingsCard
-      title="Brand pages"
+      title={tr("Brand pages")}
       description={
-        <>
-          The no-JS pages a visitor can hit on a short link (404, expired, password
-          unlock, …). Every field is optional — blank falls back to the default.
-        </>
+        <>{tr("The no-JS pages a visitor can hit on a short link (404, expired, password unlock, …). Every field is optional — blank falls back to the default.")}</>
       }
       loading={loading}
     >
@@ -72,9 +70,9 @@ function BrandPagesForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
       const u = await patch({ brandCopy, safetyInterstitial });
       setBrandCopy(u.brandCopy);
       setSafetyInterstitial(u.safetyInterstitial);
-      toast.success("Brand pages saved");
+      toast.success(tr("Brand pages saved"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -84,16 +82,14 @@ function BrandPagesForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
     <form onSubmit={save} className="space-y-6">
       <label className="flex cursor-pointer items-center justify-between gap-4">
         <span>
-          <span className="block text-sm font-medium">Safety interstitial</span>
-          <span className="block text-xs text-muted-foreground">
-            Confirm “you’re leaving to …” before forwarding to the destination.
-          </span>
+          <span className="block text-sm font-medium">{tr("Safety interstitial")}</span>
+          <span className="block text-xs text-muted-foreground">{tr("Confirm “you’re leaving to …” before forwarding to the destination.")}</span>
         </span>
         <Switch checked={safetyInterstitial} onCheckedChange={setSafetyInterstitial} />
       </label>
 
       <div className="space-y-4 border-t pt-5">
-        <p className="text-sm font-medium">Status pages</p>
+        <p className="text-sm font-medium">{tr("Status pages")}</p>
         {BRAND_ERROR_KINDS.map(({ key, label, code }) => (
           <div key={key} className="space-y-1.5">
             <div className="flex items-center gap-2">
@@ -104,14 +100,14 @@ function BrandPagesForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
             </div>
             <Input
               maxLength={120}
-              placeholder="Heading"
+              placeholder={tr("Heading")}
               value={brandCopy.errors[key].heading}
               onChange={(e) => setErr(key, "heading", e.target.value)}
             />
             <textarea
               rows={2}
               maxLength={400}
-              placeholder="Supporting line"
+              placeholder={tr("Supporting line")}
               value={brandCopy.errors[key].sub}
               onChange={(e) => setErr(key, "sub", e.target.value)}
               className={BRAND_TEXTAREA}
@@ -121,38 +117,36 @@ function BrandPagesForm({ initial, patch }: { initial: SettingsDTO; patch: Setti
       </div>
 
       <div className="space-y-2 border-t pt-5">
-        <p className="text-sm font-medium">Password unlock</p>
-        <Input maxLength={120} placeholder="Heading" value={brandCopy.password.heading} onChange={(e) => setPw("heading", e.target.value)} />
-        <textarea rows={2} maxLength={400} placeholder="Supporting line" value={brandCopy.password.sub} onChange={(e) => setPw("sub", e.target.value)} className={BRAND_TEXTAREA} />
+        <p className="text-sm font-medium">{tr("Password unlock")}</p>
+        <Input maxLength={120} placeholder={tr("Heading")} value={brandCopy.password.heading} onChange={(e) => setPw("heading", e.target.value)} />
+        <textarea rows={2} maxLength={400} placeholder={tr("Supporting line")} value={brandCopy.password.sub} onChange={(e) => setPw("sub", e.target.value)} className={BRAND_TEXTAREA} />
         <div className="grid grid-cols-2 gap-2">
-          <Input maxLength={60} placeholder="Field label" value={brandCopy.password.label} onChange={(e) => setPw("label", e.target.value)} />
-          <Input maxLength={60} placeholder="Button" value={brandCopy.password.button} onChange={(e) => setPw("button", e.target.value)} />
+          <Input maxLength={60} placeholder={tr("Field label")} value={brandCopy.password.label} onChange={(e) => setPw("label", e.target.value)} />
+          <Input maxLength={60} placeholder={tr("Button")} value={brandCopy.password.button} onChange={(e) => setPw("button", e.target.value)} />
         </div>
       </div>
 
       <div className="space-y-2 border-t pt-5">
-        <p className="text-sm font-medium">Interstitial</p>
-        <Input maxLength={120} placeholder="Heading" value={brandCopy.interstitial.heading} onChange={(e) => setIt("heading", e.target.value)} />
-        <textarea rows={2} maxLength={400} placeholder="Supporting line" value={brandCopy.interstitial.sub} onChange={(e) => setIt("sub", e.target.value)} className={BRAND_TEXTAREA} />
+        <p className="text-sm font-medium">{tr("Interstitial")}</p>
+        <Input maxLength={120} placeholder={tr("Heading")} value={brandCopy.interstitial.heading} onChange={(e) => setIt("heading", e.target.value)} />
+        <textarea rows={2} maxLength={400} placeholder={tr("Supporting line")} value={brandCopy.interstitial.sub} onChange={(e) => setIt("sub", e.target.value)} className={BRAND_TEXTAREA} />
         <div className="grid grid-cols-2 gap-2">
-          <Input maxLength={120} placeholder="“Leaving to” line" value={brandCopy.interstitial.leaving} onChange={(e) => setIt("leaving", e.target.value)} />
-          <Input maxLength={60} placeholder="Continue button" value={brandCopy.interstitial.continue} onChange={(e) => setIt("continue", e.target.value)} />
+          <Input maxLength={120} placeholder={tr("“Leaving to” line")} value={brandCopy.interstitial.leaving} onChange={(e) => setIt("leaving", e.target.value)} />
+          <Input maxLength={60} placeholder={tr("Continue button")} value={brandCopy.interstitial.continue} onChange={(e) => setIt("continue", e.target.value)} />
         </div>
       </div>
 
       <div className="space-y-2 border-t pt-5">
-        <p className="text-sm font-medium">Shared</p>
-        <Input maxLength={60} placeholder="“Go to homepage” button" value={brandCopy.homeCta} onChange={(e) => setBrandCopy((p) => ({ ...p, homeCta: e.target.value }))} />
+        <p className="text-sm font-medium">{tr("Shared")}</p>
+        <Input maxLength={60} placeholder={tr("“Go to homepage” button")} value={brandCopy.homeCta} onChange={(e) => setBrandCopy((p) => ({ ...p, homeCta: e.target.value }))} />
         <div className="grid grid-cols-2 gap-2">
-          <Input maxLength={60} placeholder="Support label" value={brandCopy.support.label} onChange={(e) => setSup("label", e.target.value)} />
-          <Input type="url" maxLength={2048} placeholder="Support URL (optional)" value={brandCopy.support.url} onChange={(e) => setSup("url", e.target.value)} />
+          <Input maxLength={60} placeholder={tr("Support label")} value={brandCopy.support.label} onChange={(e) => setSup("label", e.target.value)} />
+          <Input type="url" maxLength={2048} placeholder={tr("Support URL (optional)")} value={brandCopy.support.url} onChange={(e) => setSup("url", e.target.value)} />
         </div>
       </div>
 
       <Button type="submit" disabled={saving}>
-        {saving && <Loader2 className="animate-spin" />}
-        Save
-      </Button>
+        {saving && <Loader2 className="animate-spin" />}{tr("Save")}</Button>
     </form>
   );
 }

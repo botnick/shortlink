@@ -2,6 +2,7 @@ import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DragTargetPayload, ScenePoint } from "@shared/captcha";
 import { cn } from "@/lib/utils";
 import { HitArea, ShapeGlyph, distance, useGameSurface } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 const KB_STEP = 3;
@@ -78,7 +79,7 @@ export function DragTargetGame({ game, rec, disabled, onAnswer, tolerance }: Gam
             key={o.id}
             obj={o}
             pos={posFor(o.id)}
-            label="game piece — press Enter to pick up, arrows to move, Enter to drop"
+            label={tr("game piece — press Enter to pick up, arrows to move, Enter to drop")}
             disabled={disabled}
             focused={focusedId === o.id}
             onFocusChange={(f) => setFocusedId(f ? o.id : null)}

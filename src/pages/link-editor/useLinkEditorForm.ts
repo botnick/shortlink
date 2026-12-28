@@ -22,6 +22,7 @@ import {
   type Utm,
   type UtmKey,
 } from "@/lib/linkForm";
+import { tr } from "@/i18n";
 import type {
   DomainDTO,
   DomainListDTO,
@@ -51,7 +52,14 @@ export function useLinkEditorForm() {
 
   const [loaded, setLoaded] = useState(!isEdit);
   const [link, setLink] = useState<LinkDTO | null>(null);
-  const [destination, setDestination] = useState("");
+  // Prefilled when another app shares a link into the installed app. Many apps
+  // put the address inside the text instead of the url field.
+  const [destination, setDestination] = useState(() => {
+    if (isEdit) return "";
+    const q = new URLSearchParams(window.location.search);
+    const shared = [q.get("url"), q.get("text"), q.get("title")].join(" ");
+    return /https?:\/\/[^\s<>"]+/i.exec(shared)?.[0] ?? "";
+  });
   const [utm, setUtm] = useState<Utm>(EMPTY_UTM);
   const [alias, setAlias] = useState("");
   // The custom domain the back-half lives on (null = the default short host).
@@ -104,6 +112,7 @@ export function useLinkEditorForm() {
       .get<{ link: LinkDTO }>(`/links/${id}`)
       .then(({ link: l }) => {
         if (!active) return;
+        if (l.page) return navigate(`/dashboard/pages/${id}/edit`, { replace: true });
         setLink(l);
         setDestination(l.destination);
         setUtm(parseUtm(l.destination));
@@ -129,7 +138,7 @@ export function useLinkEditorForm() {
         setLoaded(true);
       })
       .catch(() => {
-        toast.error("Couldn't load that link");
+        toast.error(tr("Couldn't load that link"));
         navigate("/dashboard");
       });
     return () => {
@@ -138,10 +147,12 @@ export function useLinkEditorForm() {
   }, [isEdit, id, navigate]);
 
   // Domains the user can host a back-half on (ownership confirmed → usable).
+  const projectId = link?.projectId ?? selectedId;
   useEffect(() => {
+    if (!projectId) return;
     let active = true;
     api
-      .get<DomainListDTO>("/domains")
+      .get<DomainListDTO>(`/domains?projectId=${projectId}`)
       .then((r) => {
         if (active)
           setDomains(
@@ -152,7 +163,7 @@ export function useLinkEditorForm() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [projectId]);
 
   // On create, start new links on the selected project's default domain.
   const projectDomainApplied = useRef(false);
@@ -261,7 +272,7 @@ export function useLinkEditorForm() {
   async function aiAssist() {
     const dest = destination.trim();
     if (!dest) {
-      toast.error("Enter a destination first");
+      toast.error(tr("Enter a destination first"));
       return;
     }
     setAiLoading(true);
@@ -289,16 +300,16 @@ export function useLinkEditorForm() {
         applied = true;
       }
       if (r.source === "ai" && applied) {
-        toast.success("AI suggestions applied");
+        toast.success(tr("AI suggestions applied"));
       } else {
         optimizeSlug("dash");
         toast.message(
-          r.reason ? `AI unavailable (${r.reason}) — used the optimizer` : "AI unavailable — used the optimizer",
+          r.reason ? tr("AI unavailable ({0}) — used the optimizer", { 0: r.reason }) : tr("AI unavailable — used the optimizer"),
         );
       }
     } catch {
       optimizeSlug("dash");
-      toast.message("AI unavailable — used the offline optimizer");
+      toast.message(tr("AI unavailable — used the offline optimizer"));
     } finally {
       setAiLoading(false);
     }
@@ -413,6 +424,7 @@ export function useLinkEditorForm() {
       try {
         const params = new URLSearchParams({ slug: s });
         if (domainId) params.set("domainId", domainId);
+        if (projectId) params.set("projectId", projectId);
         const r = await api.get<{ available: boolean; reason?: string }>(
           `/links/slug-check?${params}`,
         );
@@ -472,13 +484,13 @@ export function useLinkEditorForm() {
   async function pickOgImage(file: File | undefined) {
     if (!file) return;
     if (file.size > 10_000_000) {
-      toast.error("Image is too large (max ~10MB)");
+      toast.error(tr("Image is too large (max ~10MB)"));
       return;
     }
     try {
       setOgImage(await brandUpload(await compressUpload(file)));
     } catch {
-      toast.error("Couldn't read that image");
+      toast.error(tr("Couldn't read that image"));
     }
   }
 
@@ -504,12 +516,12 @@ export function useLinkEditorForm() {
   /** What's wrong with the schedule, limit or split, or null when it can be saved. */
   function limitsError(): string | null {
     const l = limits();
-    if (l.variants.some((v) => !isHttpUrl(v.url))) return "Every A/B destination must be a valid http(s) URL";
-    if (l.variants.some((v) => !Number.isInteger(v.weight) || v.weight < 1)) return "Each A/B share must be a whole number, at least 1%";
-    if (l.variants.reduce((n, v) => n + v.weight, 0) > 100) return "A/B shares add up to more than 100%";
-    if (l.startsAt && l.expiresAt && l.startsAt >= l.expiresAt) return "The link has to open before it expires";
-    if (l.maxClicks !== null && !(Number.isInteger(l.maxClicks) && l.maxClicks > 0)) return "Click limit must be a whole number above 0";
-    if (l.fallbackUrl && !isHttpUrl(l.fallbackUrl)) return "The fallback page must be a valid http(s) URL";
+    if (l.variants.some((v) => !isHttpUrl(v.url))) return tr("Every A/B destination must be a valid http(s) URL");
+    if (l.variants.some((v) => !Number.isInteger(v.weight) || v.weight < 1)) return tr("Each A/B share must be a whole number, at least 1%");
+    if (l.variants.reduce((n, v) => n + v.weight, 0) > 100) return tr("A/B shares add up to more than 100%");
+    if (l.startsAt && l.expiresAt && l.startsAt >= l.expiresAt) return tr("The link has to open before it expires");
+    if (l.maxClicks !== null && !(Number.isInteger(l.maxClicks) && l.maxClicks > 0)) return tr("Click limit must be a whole number above 0");
+    if (l.fallbackUrl && !isHttpUrl(l.fallbackUrl)) return tr("The fallback page must be a valid http(s) URL");
     return null;
   }
   function passwordField() {
@@ -538,7 +550,7 @@ export function useLinkEditorForm() {
     e.preventDefault();
     if (submittingRef.current) return; // a save is already in flight
     if (!destValid) {
-      toast.error("Enter a valid http(s) destination URL");
+      toast.error(tr("Enter a valid http(s) destination URL"));
       return;
     }
     for (const [label, v] of [
@@ -547,7 +559,7 @@ export function useLinkEditorForm() {
       ["Desktop", desktopUrl],
     ] as const) {
       if (v.trim() && !isHttpUrl(v)) {
-        toast.error(`${label} deep link must be a valid http(s) URL`);
+        toast.error(tr("{0} deep link must be a valid http(s) URL", { 0: label }));
         return;
       }
     }
@@ -557,25 +569,25 @@ export function useLinkEditorForm() {
       return;
     }
     if (passwordOn && !password.trim() && !(isEdit && link?.hasPassword)) {
-      toast.error("Enter a password, or turn off password protection");
+      toast.error(tr("Enter a password, or turn off password protection"));
       return;
     }
     const aliasTrim = alias.trim();
     if (isEdit && !aliasTrim) {
-      toast.error("The back-half can’t be empty");
+      toast.error(tr("The back-half can’t be empty"));
       return;
     }
     if (aliasTrim && !/^[a-zA-Z0-9_-]{3,32}$/.test(aliasTrim)) {
-      toast.error("Back-half: 3–32 characters — letters, numbers, - or _");
+      toast.error(tr("Back-half: 3–32 characters — letters, numbers, - or _"));
       return;
     }
     if (slugStatus === "taken" || slugStatus === "reserved") {
-      toast.error("That back-half isn’t available — try another");
+      toast.error(tr("That back-half isn’t available — try another"));
       return;
     }
     // Don't save against an unresolved availability check.
     if (slugStatus === "checking") {
-      toast.error("Hold on — still checking that back-half");
+      toast.error(tr("Hold on — still checking that back-half"));
       return;
     }
     // Fold a typed-but-not-committed tag into the set being saved.
@@ -608,7 +620,7 @@ export function useLinkEditorForm() {
           patch.tags = effectiveTags;
         Object.assign(patch, passwordField()); // already only set when changed
         if (Object.keys(patch).length === 0) {
-          toast.success("No changes to save");
+          toast.success(tr("No changes to save"));
           return;
         }
         const { link: updated } = await api.patch<{ link: LinkDTO }>(
@@ -619,7 +631,7 @@ export function useLinkEditorForm() {
         setLink(updated);
         setIsActive(updated.isActive);
         loadAliases(); // a back-half change may have added to the history
-        toast.success("Changes saved");
+        toast.success(tr("Changes saved"));
       } else {
         const { link: created } = await api.post<{ link: LinkDTO }>("/links", {
           destination,
@@ -632,13 +644,13 @@ export function useLinkEditorForm() {
           ...passwordField(),
           ...previewPayload(),
         });
-        toast.success("Short link created");
+        toast.success(tr("Short link created"));
         // Drop into the new link's editor (QR, stats, more edits) instead of
         // bouncing back to the dashboard.
         navigate(`/dashboard/links/${created.id}/edit`);
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Something went wrong");
+      toast.error(err instanceof ApiError ? err.message : tr("Something went wrong"));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

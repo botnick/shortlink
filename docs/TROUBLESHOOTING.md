@@ -189,6 +189,14 @@ robots differently from people.
 **Fix:** it clears by itself at the next good check, about a day later. Changing the destination clears it
 at once.
 
+### “Forgot password?” doesn't appear, or the email never arrives
+
+**Cause:** it stays hidden until **Admin → Settings → Password reset by email** has a sender, a key and a
+daily limit above 0. If it shows but nothing arrives, Resend refused the message, usually because the
+sender's domain isn't verified there.
+**Fix:** verify the domain in Resend and check the Worker's logs for `reset email not accepted`. Meanwhile,
+**Admin → Team → Copy reset link** gets anyone back in.
+
 ### A webhook turned itself off
 **Cause:** 20 deliveries in a row failed, or the address answered `410 Gone`.
 **Fix:** fix the receiver, turn the webhook on again under **API keys → Webhooks** and press **Send test**.

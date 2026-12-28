@@ -4,6 +4,9 @@ import type { ProjectDTO, ProjectListDTO } from "@shared/types";
 
 const STORAGE_KEY = "shortlink:projectId";
 
+/** Make a project the selected one the next time the dashboard loads. */
+export const selectProject = (id: string) => localStorage.setItem(STORAGE_KEY, id);
+
 /** Loads the user's projects and tracks the selected one (persisted locally). */
 export function useProjects() {
   const [projects, setProjects] = useState<ProjectDTO[]>([]);

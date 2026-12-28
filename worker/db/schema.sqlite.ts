@@ -6,7 +6,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { GeoRule, LinkVariant } from "@shared/types";
+import type { GeoRule, LinkPage, LinkVariant, ProjectRole } from "@shared/types";
 
 // Coalesce a NULL domain (the default short host) to '' so it participates in
 // the per-domain unique slug index — SQLite treats NULLs as distinct otherwise.
@@ -100,6 +100,8 @@ export const links = sqliteTable(
     // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
     // remaining share; ids are stable so stats survive a reorder.
     variants: text({ mode: "json" }).$type<LinkVariant[]>(),
+    // A link page (many buttons on one address) instead of a redirect.
+    page: text({ mode: "json" }).$type<LinkPage>(),
     // Opens at this time; before it, visitors get the "not open yet" page.
     startsAt: integer({ mode: "timestamp" }),
     // Total human clicks allowed, or null for unlimited (exact, via a DO).
@@ -414,4 +416,48 @@ export const domains = sqliteTable(
     // status (NOT IN active/verified) bounded by created_at < cutoff.
     index("domains_status_created_idx").on(t.status, t.createdAt),
   ],
+);
+
+// People a project's owner has let in. The owner isn't listed here.
+export const projectMembers = sqliteTable(
+  "project_members",
+  {
+    id: text().primaryKey().$defaultFn(uuid),
+    projectId: text().notNull().references(() => projects.id, { onDelete: "cascade" }),
+    userId: text().notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: text().$type<Exclude<ProjectRole, "owner">>().notNull(),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [
+    uniqueIndex("project_members_pair_idx").on(t.projectId, t.userId),
+    index("project_members_user_idx").on(t.userId),
+  ],
+);
+
+// One-time invitations. Only the hash of the link's token is stored.
+export const projectInvites = sqliteTable(
+  "project_invites",
+  {
+    id: text().primaryKey().$defaultFn(uuid),
+    projectId: text().notNull().references(() => projects.id, { onDelete: "cascade" }),
+    role: text().$type<Exclude<ProjectRole, "owner">>().notNull(),
+    tokenHash: text().notNull(),
+    expiresAt: integer({ mode: "timestamp" }).notNull(),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [
+    uniqueIndex("project_invites_token_idx").on(t.tokenHash),
+    index("project_invites_project_idx").on(t.projectId),
+  ],
+);
+
+// One-time password reset links, stored as hashes like the invitations.
+export const passwordResets = sqliteTable(
+  "password_resets",
+  {
+    tokenHash: text().primaryKey(),
+    userId: text().notNull().references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer({ mode: "timestamp" }).notNull(),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId)],
 );

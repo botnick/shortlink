@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   bigint,
 } from "drizzle-orm/pg-core";
-import type { GeoRule, LinkVariant } from "@shared/types";
+import type { GeoRule, LinkPage, LinkVariant, ProjectRole } from "@shared/types";
 
 // Sentinel used so a NULL domain (the default short host) participates in the
 // per-domain unique slug index — Postgres treats NULLs as distinct otherwise.
@@ -100,6 +100,8 @@ export const links = pgTable(
     // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
     // remaining share; ids are stable so stats survive a reorder.
     variants: jsonb().$type<LinkVariant[]>(),
+    // A link page (many buttons on one address) instead of a redirect.
+    page: jsonb().$type<LinkPage>(),
     // Opens at this time; before it, visitors get the "not open yet" page.
     startsAt: timestamp({ withTimezone: true }),
     // Total human clicks allowed, or null for unlimited (exact, via a DO).
@@ -446,6 +448,50 @@ export const humanVerifications = pgTable(
     uniqueIndex("human_verifications_token_idx").on(t.tokenHash),
     index("human_verifications_expires_idx").on(t.expiresAt),
   ],
+);
+
+// People a project's owner has let in. The owner isn't listed here.
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid().notNull().references(() => projects.id, { onDelete: "cascade" }),
+    userId: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: text().$type<Exclude<ProjectRole, "owner">>().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("project_members_pair_idx").on(t.projectId, t.userId),
+    index("project_members_user_idx").on(t.userId),
+  ],
+);
+
+// One-time invitations. Only the hash of the link's token is stored.
+export const projectInvites = pgTable(
+  "project_invites",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid().notNull().references(() => projects.id, { onDelete: "cascade" }),
+    role: text().$type<Exclude<ProjectRole, "owner">>().notNull(),
+    tokenHash: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("project_invites_token_idx").on(t.tokenHash),
+    index("project_invites_project_idx").on(t.projectId),
+  ],
+);
+
+// One-time password reset links, stored as hashes like the invitations.
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    tokenHash: text().primaryKey(),
+    userId: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId)],
 );
 
 export type UserRow = typeof users.$inferSelect;

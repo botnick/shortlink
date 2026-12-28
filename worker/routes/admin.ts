@@ -10,6 +10,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   sql,
   sum,
@@ -70,6 +71,9 @@ import {
   linkHealthEnabledFrom,
   maxWebhooksPerUserFrom,
   webhooksEnabledFrom,
+  emailDailyLimitFrom,
+  emailFromFrom,
+  maxProjectMembersFrom,
   extraReservedFrom,
   getAllSettings,
   indexableFrom,
@@ -101,6 +105,7 @@ import {
   settingsSchema,
   updateUserRoleSchema,
 } from "../lib/validators";
+import { createReset } from "../lib/oneTimeLinks";
 import { requireAdmin } from "../middleware/auth";
 import type {
   AdminDomainDTO,
@@ -171,6 +176,10 @@ function toSettingsDTO(map: Record<string, unknown>): SettingsDTO {
     exportMaxRows: exportMaxRowsFrom(map),
     linkHealthEnabled: linkHealthEnabledFrom(map),
     webhooksEnabled: webhooksEnabledFrom(map),
+    maxProjectMembers: maxProjectMembersFrom(map),
+    emailFrom: emailFromFrom(map),
+    emailKeySet: Boolean(map[SETTING_KEYS.emailApiKey]),
+    emailDailyLimit: emailDailyLimitFrom(map),
     maxWebhooksPerUser: maxWebhooksPerUserFrom(map),
     ogTemplate: ogTemplateFrom(map),
     ogFont: ogFontFrom(map),
@@ -427,8 +436,19 @@ admin.patch("/settings", zValidator("json", settingsSchema), async (c) => {
   if (input.clicksRetentionDays !== undefined) {
     await setSetting(db, schema, SETTING_KEYS.clicksRetentionDays, input.clicksRetentionDays);
   }
-  for (const k of ["linkHealthEnabled", "webhooksEnabled", "maxWebhooksPerUser"] as const) {
+  for (const k of [
+    "linkHealthEnabled", "webhooksEnabled", "maxWebhooksPerUser",
+    "maxProjectMembers", "emailFrom", "emailDailyLimit",
+  ] as const) {
     if (input[k] !== undefined) await setSetting(db, schema, SETTING_KEYS[k], input[k]);
+  }
+  if (input.emailApiKey !== undefined) {
+    await setSetting(
+      db,
+      schema,
+      SETTING_KEYS.emailApiKey,
+      input.emailApiKey ? await encryptSecret(input.emailApiKey, c.env.SESSION_SECRET) : "",
+    );
   }
   if (input.exportMaxRows !== undefined) {
     await setSetting(db, schema, SETTING_KEYS.exportMaxRows, input.exportMaxRows);
@@ -785,6 +805,21 @@ admin.post(
     return c.json({ ok: true });
   },
 );
+
+// A one-day reset link to pass on by chat, for instances without mail set up.
+admin.post("/users/:id/reset-link", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID_RE.test(id)) return c.json({ error: "Not found" }, 404);
+  const { users } = c.var.schema;
+  const [user] = await c.var.db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, id), isNull(users.deletedAt)))
+    .limit(1);
+  if (!user) return c.json({ error: "Not found" }, 404);
+  const { url } = await createReset(c.env, c.var.db, c.var.schema, id, 24);
+  return c.json({ url });
+});
 
 // Bulk pause / activate / delete links.
 admin.post("/links/bulk", zValidator("json", bulkLinksSchema), async (c) => {

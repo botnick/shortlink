@@ -11,12 +11,14 @@ const BOTS = [
   /telegrambot/i,
   /whatsapp/i,
   /discordbot/i,
-  /pinterest/i,
+  // Not plain "pinterest" or "line/": their in-app browsers say that too, and a
+  // person in there must get the real link. LINE fetches cards as line-poker.
+  /pinterest(bot|\/0\.)/i,
   /redditbot/i,
   /skypeuripreview/i,
   /vkshare/i,
   /embedly/i,
-  /line-?podcast|line\//i,
+  /line-?(podcast|poker)/i,
   /bitlybot/i,
   /applebot/i,
   /googlebot|google-inspectiontool/i,

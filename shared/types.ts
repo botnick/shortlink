@@ -72,6 +72,47 @@ export function qrTarget(shortUrl: string): string {
 /** Variant id recorded for visitors who got the link's own `destination`. */
 export const MAIN_VARIANT = "main";
 
+/** One button on a link page. `id` is stable so its taps survive a reorder. */
+export interface PageItem {
+  id: string;
+  label: string;
+  url: string;
+}
+
+/** A page of buttons shown at a short link instead of redirecting. */
+export interface LinkPage {
+  title: string;
+  bio: string;
+  theme: "auto" | "light" | "dark";
+  /** Button color, #rrggbb. */
+  color: string;
+  items: PageItem[];
+}
+
+export const MAX_PAGE_ITEMS = 25;
+
+/** What someone may do in a project. Viewers see links and stats only. */
+export type ProjectRole = "owner" | "editor" | "viewer";
+
+export interface ProjectMemberDTO {
+  userId: string;
+  email: string;
+  role: Exclude<ProjectRole, "owner">;
+}
+
+export interface ProjectInviteDTO {
+  id: string;
+  role: Exclude<ProjectRole, "owner">;
+  expiresAt: string;
+}
+
+export interface ProjectTeamDTO {
+  members: ProjectMemberDTO[];
+  invites: ProjectInviteDTO[];
+  /** Most people one project can have besides its owner; 0 = sharing is off. */
+  limit: number;
+}
+
 export interface LinkDTO {
   id: string;
   slug: string;
@@ -85,6 +126,10 @@ export interface LinkDTO {
   geoRules: GeoRule[];
   /** Extra A/B destinations; empty = no split test. */
   variants: LinkVariant[];
+  /** Set when this link shows a page of buttons instead of redirecting. */
+  page: LinkPage | null;
+  /** False for a viewer in someone else's project. */
+  canEdit: boolean;
   /** ISO time the link opens, or null when it is open already. */
   startsAt: string | null;
   /** Total human clicks allowed, or null for unlimited. */
@@ -163,6 +208,10 @@ export interface ProjectDTO {
   defaultDomainId: string | null;
   linkCount: number;
   isDefault: boolean;
+  /** Your role; anything but "owner" means it was shared with you. */
+  role: ProjectRole;
+  /** Who it belongs to, or null when it's yours. */
+  ownerEmail: string | null;
   createdAt: string;
 }
 
@@ -204,6 +253,8 @@ export interface StatsDTO {
   qrScans: number;
   /** Human visits per A/B variant id; empty when nothing was split. */
   variants: NameCount[];
+  /** Taps per button id on a link page (not part of totalClicks). */
+  taps: NameCount[];
   directClicks: number;
   referrerClicks: number;
   /** Automated traffic (crawlers/monitors/CLIs) filtered out of the numbers above. */
@@ -409,6 +460,13 @@ export interface SettingsDTO {
   exportMaxRows: number;
   /** Hourly check that link destinations still answer. */
   linkHealthEnabled: boolean;
+  /** Most people one project can be shared with (0 = sharing off). */
+  maxProjectMembers: number;
+  /** Sender for password-reset mail; the key itself is never returned. */
+  emailFrom: string;
+  emailKeySet: boolean;
+  /** Reset mails sent per day at most, to stay inside a free mail plan. */
+  emailDailyLimit: number;
   webhooksEnabled: boolean;
   maxWebhooksPerUser: number;
   /** Editable copy for the worker-served branded pages. */
@@ -451,6 +509,8 @@ export interface AppConfigDTO {
   powDifficulty: number;
   /** Editable copy for the worker-served branded pages. */
   brandCopy: BrandCopy;
+  /** Whether people can ask for a reset link by email. */
+  passwordResetEnabled: boolean;
   /** Show a "you're leaving to …" interstitial before redirecting. */
   safetyInterstitial: boolean;
 }

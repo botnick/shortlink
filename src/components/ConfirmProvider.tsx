@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { tr } from "@/i18n";
 import {
   Dialog,
   DialogContent,
@@ -51,13 +52,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => settle(false)}>
-              {state?.opts.cancelLabel ?? "Cancel"}
+              {state?.opts.cancelLabel ?? tr("Cancel")}
             </Button>
             <Button
               variant={state?.opts.destructive ? "destructive" : "default"}
               onClick={() => settle(true)}
             >
-              {state?.opts.confirmLabel ?? "Confirm"}
+              {state?.opts.confirmLabel ?? tr("Confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>

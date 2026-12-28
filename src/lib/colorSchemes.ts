@@ -1,6 +1,7 @@
 // Small color helpers + harmony generator: pick one main color, get matching
 // schemes for the dots + the two eye parts.
 
+import { tr } from "@/i18n";
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -89,11 +90,11 @@ export function schemesFor(main: string): ColorScheme[] {
   const triad = ensureReadable(rotateHue(main, 120));
   const ink = "#15181f";
   return [
-    { id: "solid", label: "Solid", fg: base, cornerSquareColor: base, cornerDotColor: base },
-    { id: "deep", label: "Bold eyes", fg: base, cornerSquareColor: deep, cornerDotColor: deep },
-    { id: "ink", label: "Ink + accent", fg: ink, cornerSquareColor: base, cornerDotColor: base },
-    { id: "complement", label: "Complement", fg: base, cornerSquareColor: comp, cornerDotColor: comp },
-    { id: "analogous", label: "Analogous", fg: base, cornerSquareColor: anaL, cornerDotColor: anaR },
-    { id: "triad", label: "Triad", fg: base, cornerSquareColor: triad, cornerDotColor: comp },
+    { id: "solid", label: tr("Solid"), fg: base, cornerSquareColor: base, cornerDotColor: base },
+    { id: "deep", label: tr("Bold eyes"), fg: base, cornerSquareColor: deep, cornerDotColor: deep },
+    { id: "ink", label: tr("Ink + accent"), fg: ink, cornerSquareColor: base, cornerDotColor: base },
+    { id: "complement", label: tr("Complement"), fg: base, cornerSquareColor: comp, cornerDotColor: comp },
+    { id: "analogous", label: tr("Analogous"), fg: base, cornerSquareColor: anaL, cornerDotColor: anaR },
+    { id: "triad", label: tr("Triad"), fg: base, cornerSquareColor: triad, cornerDotColor: comp },
   ];
 }

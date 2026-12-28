@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsCard } from "./SettingsCard";
 import type { SettingsDTO } from "@shared/types";
+import { tr } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 /** Master switch for the opt-in AI link assistant. Writes through immediately,
@@ -25,9 +26,9 @@ export function AiAssistantCard({
     setSaving(true);
     try {
       await patch({ aiAssistantEnabled: value }, { refreshConfig: false });
-      toast.success(value ? "AI assistant enabled" : "AI assistant disabled");
+      toast.success(value ? tr("AI assistant enabled") : tr("AI assistant disabled"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -35,13 +36,13 @@ export function AiAssistantCard({
 
   return (
     <SettingsCard
-      title="AI link assistant"
-      description="Lets members suggest a slug and social-card title/description from the destination page. Opt-in, rate-limited and capped to the Workers AI free tier; the offline optimizer is used whenever it's off or unavailable."
+      title={tr("AI link assistant")}
+      description={tr("Lets members suggest a slug and social-card title/description from the destination page. Opt-in, rate-limited and capped to the Workers AI free tier; the offline optimizer is used whenever it's off or unavailable.")}
       loading={false}
     >
       <label className="flex cursor-pointer items-center justify-between gap-4">
         <span className="text-sm">
-          {settings?.aiAssistantEnabled ? "AI suggestions on" : "AI suggestions off"}
+          {settings?.aiAssistantEnabled ? tr("AI suggestions on") : tr("AI suggestions off")}
         </span>
         {loading || !settings ? (
           <Skeleton className="h-5 w-9 rounded-full" />

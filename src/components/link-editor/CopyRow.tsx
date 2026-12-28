@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { tr } from "@/i18n";
 import { Check, Copy } from "lucide-react";
 
 /** A bordered row showing a value with a copy-to-clipboard button. */
@@ -20,7 +21,7 @@ export function CopyRow({ value, label }: { value: string; label: string }) {
         className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
-        <span>{copied ? "Copied" : "Copy"}</span>
+        <span>{copied ? tr("Copied") : tr("Copy")}</span>
       </button>
     </div>
   );

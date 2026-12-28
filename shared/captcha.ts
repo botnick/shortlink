@@ -240,7 +240,7 @@ export interface CaptchaEvidence {
 
 /** Actions a verification token can be minted for. A token for one action is
  *  useless for any other — binding is enforced server-side at consume time. */
-export const CAPTCHA_ACTIONS = ["login", "register"] as const;
+export const CAPTCHA_ACTIONS = ["login", "register", "reset"] as const;
 export type CaptchaAction = (typeof CAPTCHA_ACTIONS)[number];
 
 export interface CaptchaGameDTO {

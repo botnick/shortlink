@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { tr } from "@/i18n";
 import { Hint } from "@/components/ui/tooltip";
 
 type CopyButtonProps = Omit<ButtonProps, "value"> & {
@@ -22,10 +23,10 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
-      toast.success("Copied to clipboard");
+      toast.success(tr("Copied to clipboard"));
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      toast.error("Couldn't copy to clipboard");
+      toast.error(tr("Couldn't copy to clipboard"));
     }
   }
 
@@ -35,13 +36,13 @@ export function CopyButton({
       variant={variant}
       size={label ? "default" : size}
       onClick={copy}
-      aria-label={label ? undefined : "Copy"}
+      aria-label={label ? undefined : tr("Copy")}
       {...props}
     >
       {copied ? <Check className="text-emerald-500" /> : <Copy />}
-      {label ? (copied ? "Copied" : label) : null}
+      {label ? (copied ? tr("Copied") : label) : null}
     </Button>
   );
   // Icon-only copy buttons get a tooltip so they're understandable.
-  return label ? btn : <Hint label="Copy">{btn}</Hint>;
+  return label ? btn : <Hint label={tr("Copy")}>{btn}</Hint>;
 }

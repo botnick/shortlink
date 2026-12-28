@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { tr } from "@/i18n";
+import { ProjectTeam } from "@/components/ProjectTeam";
 import { ColorPicker } from "@/components/ColorPicker";
 
 interface Props {
@@ -48,7 +50,7 @@ export function ProjectDialog({
   const [submitting, setSubmitting] = useState(false);
 
   // Delete sub-view (no native confirm): choose to move links or delete them.
-  const others = projects.filter((p) => p.id !== project?.id);
+  const others = projects.filter((p) => p.id !== project?.id && p.role === "owner");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteMode, setDeleteMode] = useState<"move" | "delete">("move");
   const [moveTo, setMoveTo] = useState("");
@@ -61,7 +63,7 @@ export function ProjectDialog({
       setDefaultDomainId(project?.defaultDomainId ?? null);
       setConfirmDelete(false);
       setDeleteMode("move");
-      setMoveTo(projects.find((p) => p.id !== project?.id)?.id ?? "");
+      setMoveTo(projects.find((p) => p.id !== project?.id && p.role === "owner")?.id ?? "");
     }
   }, [open, project, projects]);
 
@@ -86,13 +88,13 @@ export function ProjectDialog({
   async function pickLogo(file: File | undefined) {
     if (!file) return;
     if (file.size > 5_000_000) {
-      toast.error("Image is too large (max ~5MB)");
+      toast.error(tr("Image is too large (max ~5MB)"));
       return;
     }
     try {
       setLogo(await compressImage(file, 512, 0.9));
     } catch {
-      toast.error("Couldn't read that image");
+      toast.error(tr("Couldn't read that image"));
     }
   }
 
@@ -111,10 +113,10 @@ export function ProjectDialog({
         ? await api.patch<{ project: ProjectDTO }>(`/projects/${project!.id}`, body)
         : await api.post<{ project: ProjectDTO }>("/projects", body);
       onSaved(saved);
-      toast.success(isEdit ? "Project updated" : "Project created");
+      toast.success(isEdit ? tr("Project updated") : tr("Project created"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Something went wrong");
+      toast.error(err instanceof ApiError ? err.message : tr("Something went wrong"));
     } finally {
       setSubmitting(false);
     }
@@ -130,10 +132,10 @@ export function ProjectDialog({
           : "?action=delete";
       await api.delete(`/projects/${project.id}${qs}`);
       onDeleted?.(project.id);
-      toast.success("Project deleted");
+      toast.success(tr("Project deleted"));
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Delete failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Delete failed"));
     } finally {
       setSubmitting(false);
     }
@@ -145,11 +147,11 @@ export function ProjectDialog({
         {confirmDelete && project ? (
           <>
             <DialogHeader>
-              <DialogTitle>Delete “{project.name}”?</DialogTitle>
+              <DialogTitle>{tr("Delete “{0}”?", { 0: project.name })}</DialogTitle>
               <DialogDescription>
                 {project.linkCount > 0
-                  ? `This project has ${project.linkCount} ${project.linkCount === 1 ? "link" : "links"}. Choose what happens to them.`
-                  : "This project has no links."}
+                  ? tr("This project has {0} {1}. Choose what happens to them.", { 0: project.linkCount, 1: project.linkCount === 1 ? tr("link") : tr("links") })
+                  : tr("This project has no links.")}
               </DialogDescription>
             </DialogHeader>
 
@@ -169,9 +171,7 @@ export function ProjectDialog({
                     className="mt-1 accent-primary"
                   />
                   <span className="min-w-0 flex-1 space-y-2">
-                    <label htmlFor="del-move" className="block text-sm font-medium">
-                      Move the links to another project
-                    </label>
+                    <label htmlFor="del-move" className="block text-sm font-medium">{tr("Move the links to another project")}</label>
                     <select
                       value={moveTo}
                       onChange={(e) => setMoveTo(e.target.value)}
@@ -195,12 +195,8 @@ export function ProjectDialog({
                     className="mt-1 accent-destructive"
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-destructive">
-                      Delete the links too
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      Permanently removes the {project.linkCount} links and their analytics.
-                    </span>
+                    <span className="block text-sm font-medium text-destructive">{tr("Delete the links too")}</span>
+                    <span className="block text-xs text-muted-foreground">{tr("Permanently removes the {0} links and their analytics.", { 0: project.linkCount })}</span>
                   </span>
                 </label>
               </div>
@@ -213,42 +209,38 @@ export function ProjectDialog({
                 onClick={() => setConfirmDelete(false)}
                 disabled={submitting}
               >
-                <ArrowLeft /> Back
-              </Button>
+                <ArrowLeft />{" "}{tr("Back")}</Button>
               <Button type="button" variant="destructive" onClick={doDelete} disabled={submitting}>
-                {submitting && <Loader2 className="animate-spin" />}
-                Delete project
-              </Button>
+                {submitting && <Loader2 className="animate-spin" />}{tr("Delete project")}</Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>{isEdit ? "Edit project" : "New project"}</DialogTitle>
+              <DialogTitle>{isEdit ? tr("Edit project") : tr("New project")}</DialogTitle>
               <DialogDescription>
                 {isEdit
-                  ? "Rename or rebrand this project."
-                  : "Group links under a project with its own brand presets."}
+                  ? tr("Rename or rebrand this project.")
+                  : tr("Group links under a project with its own brand presets.")}
               </DialogDescription>
             </DialogHeader>
 
             <form onSubmit={submit} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="pname">Name</Label>
+                <Label htmlFor="pname">{tr("Name")}</Label>
                 <Input
                   id="pname"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Marketing"
+                  placeholder={tr("Marketing")}
                   autoFocus
                   maxLength={60}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label>
-                  Brand color{" "}
-                  <span className="font-normal text-muted-foreground">(optional)</span>
+                <Label>{tr("Brand color")}{" "}
+                  <span className="font-normal text-muted-foreground">{tr("(optional)")}</span>
                 </Label>
                 <div className="flex items-center gap-2">
                   <ColorPicker value={color || config.brandColor} onChange={setColor} />
@@ -257,16 +249,13 @@ export function ProjectDialog({
                       type="button"
                       onClick={() => setColor("")}
                       className="text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Inherit
-                    </button>
+                    >{tr("Inherit")}</button>
                   )}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label>
-                  Logo <span className="font-normal text-muted-foreground">(optional)</span>
+                <Label>{tr("Logo")}{" "}<span className="font-normal text-muted-foreground">{tr("(optional)")}</span>
                 </Label>
                 <div className="flex items-center gap-3">
                   {logo ? (
@@ -277,7 +266,7 @@ export function ProjectDialog({
                     </div>
                   )}
                   <label className="cursor-pointer rounded-lg border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent">
-                    {logo ? "Replace" : "Upload"}
+                    {logo ? tr("Replace") : tr("Upload")}
                     <input
                       type="file"
                       accept="image/*"
@@ -290,18 +279,15 @@ export function ProjectDialog({
                       type="button"
                       onClick={() => setLogo("")}
                       className="text-sm text-muted-foreground hover:text-foreground"
-                    >
-                      Remove
-                    </button>
+                    >{tr("Remove")}</button>
                   )}
                 </div>
               </div>
 
               {domains.length > 0 && (
                 <div className="space-y-2">
-                  <Label htmlFor="proj-domain">
-                    Default domain{" "}
-                    <span className="font-normal text-muted-foreground">(optional)</span>
+                  <Label htmlFor="proj-domain">{tr("Default domain")}{" "}
+                    <span className="font-normal text-muted-foreground">{tr("(optional)")}</span>
                   </Label>
                   <select
                     id="proj-domain"
@@ -309,16 +295,14 @@ export function ProjectDialog({
                     onChange={(e) => setDefaultDomainId(e.target.value || null)}
                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <option value="">Default short link host</option>
+                    <option value="">{tr("Default short link host")}</option>
                     {domains.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.hostname}
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-muted-foreground">
-                    New links in this project start on this domain.
-                  </p>
+                  <p className="text-[11px] text-muted-foreground">{tr("New links in this project start on this domain.")}</p>
                 </div>
               )}
 
@@ -331,24 +315,22 @@ export function ProjectDialog({
                     onClick={() => setConfirmDelete(true)}
                     disabled={submitting}
                   >
-                    <Trash2 /> Delete
-                  </Button>
+                    <Trash2 />{" "}{tr("Delete")}</Button>
                 ) : (
                   <span />
                 )}
                 <div className="flex gap-2">
                   <DialogClose asChild>
-                    <Button type="button" variant="outline">
-                      Cancel
-                    </Button>
+                    <Button type="button" variant="outline">{tr("Cancel")}</Button>
                   </DialogClose>
                   <Button type="submit" disabled={submitting}>
                     {submitting && <Loader2 className="animate-spin" />}
-                    {isEdit ? "Save" : "Create"}
+                    {isEdit ? tr("Save") : tr("Create")}
                   </Button>
                 </div>
               </DialogFooter>
             </form>
+            {project && <ProjectTeam projectId={project.id} />}
           </>
         )}
       </DialogContent>
