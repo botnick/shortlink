@@ -332,7 +332,7 @@ export async function submitChallenge(
   }
 
   // Generic on the wire; the why stays in server logs (sliced ids, no tokens,
-  // no IPs — see the logging policy in docs/human-check-v3.md).
+  // no IPs — see the logging policy in docs/HUMAN-CHECK.md).
   const fail = async (
     escalate: boolean,
     code: string,

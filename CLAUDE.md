@@ -13,8 +13,9 @@ npm run db:generate          # Drizzle migration from worker/db/schema.ts (Postg
 npm run db:generate:sqlite   # the SAME change must also be generated for schema.sqlite.ts (D1)
 npm run db:migrate           # apply Postgres migrations (reads .dev.vars directly, not Hyperdrive)
 npm run db:migrate:d1        # apply D1 migrations --remote (resolves the auto-provisioned id)
+npx wrangler d1 migrations apply shortlink-db --local   # the local D1 that `npm run dev` uses
 DBURL=… npm run test:e2e     # full-API integration test against a THROWAWAY Postgres
-npm run test:routing         # pure unit test: redirect precedence (country → OS → destination)
+npm run test:routing         # pure unit test: redirect precedence (smart rule → country → OS → A/B → destination)
 npm run test:organise        # rules, bulk edits, import/export, "+" page, history (live server, empty DB)
 npm run test:import          # pure unit test: CSV files of other shorteners
 npm run openapi              # rewrite public/openapi.json after changing a validator or API route
@@ -23,8 +24,9 @@ npm run test:sharing         # link pages, shared projects, reset links (live se
 npm run test:ai              # pure unit test: AI assistant response parsing / injection guards
 npm run test:captcha         # human-check unit tests; test:captcha:attack prints bot pass rates
 BASE=… SETUP_TOKEN=… npm run test:links   # live test vs a dev server with an EMPTY database
+                             # also: test:password, test:blocklist, test:email, test:captcha:risk
 
-# Dev seed helpers (hit the real Postgres from .dev.vars):
+# Dev seed helpers (Postgres from .dev.vars; seed-api-key-d1.mjs does keys on D1, --local for dev):
 npx tsx scripts/seed-verified-domain.ts <email> <hostname>   # verified custom domain
 npx tsx scripts/seed-api-key.ts <email> [name]               # mint an API key, prints it once
 ```
@@ -35,7 +37,7 @@ There is no lint script. Verify backend behavior with `curl` against the dev ser
 ## Critical invariants
 
 - **Migrate immediately after editing a schema file.** The dev Worker hot-reloads and starts
-  selecting new columns at once; until `npm run db:migrate` runs, every session-loading request
+  selecting new columns at once; until the migration runs (local D1 or `npm run db:migrate`), every session-loading request
   (including login) 500s.
 - **Always change BOTH schema files** (`worker/db/schema.ts` + `worker/db/schema.sqlite.ts`) and
   generate BOTH migrations. The query layer is typed against the Postgres schema; SQLite mirrors
@@ -152,8 +154,8 @@ table read via `getAllSettings` — adding settings needs no migration.
   carry their answer in the payload, so they are warm-ups only; never make one the final game. Games
   live in `worker/lib/captcha/games/` (plugin interface; client renderers in
   `src/components/captcha/games/`). Security is the layered moat (PoW economics + single-use +
-  interaction risk + game rotation + bindings), NOT client secrecy — see `docs/human-check-v3.md`
-  for the threat model and the Turnstile/reCAPTCHA comparison. Tests: `npm run test:captcha`
+  interaction risk + game rotation + bindings), NOT client secrecy — see `docs/HUMAN-CHECK.md`
+  for the threat model and measured bot pass rates. Tests: `npm run test:captcha`
   (unit, no DB) + `tests/captcha-flow.ts` (full chain vs a real DB).
 - Account closure is a **soft delete** (`worker/lib/accountLifecycle.ts`, same path for
   self-service and admin removal): links paused + caches purged instantly, sessions/API keys
@@ -183,7 +185,6 @@ use `[skip ci]`.
 
 The app must work from 320 px up, including both iPhone Duo screens (382×580, 594×368, 669×867,
 951×585): give single-column grids `grid-cols-[minmax(0,1fr)]` so long URLs can't widen the page.
-
 
 React 19 + Vite + Tailwind v4, shadcn-style components, React Router. Pages live in `src/pages`
 (admin tabs under `src/pages/admin`). `ConfigProvider` fetches `/api/config` once and drives

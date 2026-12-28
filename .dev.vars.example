@@ -1,8 +1,7 @@
 # The single local config file (gitignored). Copy this to .dev.vars.
-# Read by BOTH `npm run dev` (Worker secrets + Hyperdrive) and drizzle-kit migrations.
 # Generate strong random values, e.g.:  openssl rand -hex 32
 
-# Signs session cookies. Must be long & random.
+# Signs session cookies and peppers passwords. At least 32 bytes, or the app refuses to start.
 SESSION_SECRET="change-me-to-a-long-random-hex-string"
 
 # One-time token that authorizes the first-run installer at /setup.
@@ -16,8 +15,7 @@ SETUP_TOKEN="change-me-to-a-random-token"
 # docs/CUSTOM-DOMAINS.md.
 # APP_URL="https://go.yoursite.com"
 
-# Points local dev's Hyperdrive binding straight at your Postgres.
-# `npm run dev` uses the Vite plugin, which reads the CLOUDFLARE_ prefix.
-# (If you ever use `wrangler dev` directly, that one reads WRANGLER_ instead.)
-# This Postgres has no TLS, so use sslmode=disable. Use the ROTATED password.
-CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://USER:PASSWORD@YOUR_DB_HOST:5432/YOUR_DB?sslmode=disable"
+# Postgres only (DB_DRIVER "postgres" in wrangler.jsonc). Leave it out for D1, the default.
+# Read by `npm run dev`, `npm run db:migrate` and `npm run db:studio`. Use
+# sslmode=require, or sslmode=disable for a database on your own machine.
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://USER:PASSWORD@HOST:5432/DB?sslmode=require"

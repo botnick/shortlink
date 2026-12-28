@@ -27,8 +27,8 @@ to clear the `users` table and the `setup_completed` row in `settings` (developm
 
 ## Domain & display
 
-### Short links show `https://links.example.com/...`
-**Cause:** `APP_URL` is still the placeholder.
+### Short links show an address that isn't mine
+**Cause:** `APP_URL` is still the default from `wrangler.jsonc`.
 **Fix:** set the `APP_URL` **env var** to your real domain (Workers Builds → Variables, or local
 `.dev.vars` / `export`) and redeploy — no file edit needed. That single value configures both the
 displayed origin and the Worker's route (auto-derived by `scripts/apply-domain.mjs`); there is no
@@ -80,7 +80,8 @@ domains** (admin setting, default 90 days). Set it to a smaller window, or 0 to 
 ### Every session-loading request 500s right after I changed the schema
 **Cause:** the dev Worker hot-reloads and starts selecting new columns immediately, but the
 migration hasn't run.
-**Fix:** run `npm run db:migrate` (Postgres) **immediately** after editing a schema file. Always
+**Fix:** migrate **immediately** after editing a schema file: `npx wrangler d1 migrations apply shortlink-db --local`
+on D1, `npm run db:migrate` on Postgres. Always
 edit **both** `schema.ts` and `schema.sqlite.ts` and generate both migrations.
 
 ### `DB_DRIVER=d1 but no D1 binding 'DB' is configured`
@@ -132,8 +133,8 @@ creates a **new, empty** one.
 ### `npm run deploy` fails
 **Cause:** not logged in / no API token, or **[Postgres]** the Hyperdrive id is still a placeholder.
 **Fix:** `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN` — see
-[CLOUDFLARE-API-TOKEN.md](CLOUDFLARE-API-TOKEN.md)). KV/R2/D1 **auto-provision** on first deploy, so
-their ids are no longer placeholders. **[Postgres only]** if you uncommented the `hyperdrive` block,
+[CLOUDFLARE-API-TOKEN.md](CLOUDFLARE-API-TOKEN.md)). KV, R2 and D1 are created on
+the first deploy, so they need no ids. **[Postgres only]** if you uncommented the `hyperdrive` block,
 replace `REPLACE_WITH_HYPERDRIVE_ID` with the id from `wrangler hyperdrive create`.
 
 ### The site gets slow or some things stop caching under heavy traffic
@@ -173,7 +174,7 @@ hit, the `AI` binding isn't present, or the model returned nothing usable.
 wait out the cap. Fallback is by design, never an error.
 
 ### Country routing isn't taking effect
-**Cause:** no rule matches the visitor's country, or `request.cf.country` is unknown (`XX`)/Tor
+**Cause:** a smart rule matched first, no rule matches the visitor's country, or `request.cf.country` is unknown (`XX`)/Tor
 (`T1`)/missing (local dev).
 **Fix:** use uppercase ISO-3166 alpha-2 codes; a country rule only fires on an exact match and takes
 precedence over the per-OS targets. Everyone else gets the default destination.
@@ -220,6 +221,10 @@ See [WEBHOOKS.md](WEBHOOKS.md).
 get that one from the start.
 
 ## Local development
+
+### Every request fails with "no such table"
+**Cause:** the local D1 database has no tables yet.
+**Fix:** `npx wrangler d1 migrations apply shortlink-db --local`, then reload.
 
 ### `npm run dev` can't reach the database
 **Cause:** the `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `.dev.vars` is wrong

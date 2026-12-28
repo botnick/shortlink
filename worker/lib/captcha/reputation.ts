@@ -7,7 +7,7 @@
  * verify already a little suspicious, so a repeat offender crosses the block
  * line sooner instead of getting a clean slate every attempt. It is the $0
  * approximation of the network-scale reputation Turnstile / reCAPTCHA have and
- * that this layer otherwise lacks (see docs/human-check-v3.md §9).
+ * that this layer otherwise lacks (see docs/HUMAN-CHECK.md).
  *
  * Discipline unchanged from the rest of the engine:
  *  - SOFT and capped — neither signal can reach the block threshold alone.

@@ -168,7 +168,7 @@ member*).
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Links display the old `*.workers.dev` (or placeholder) host | `APP_URL` not updated | Set `APP_URL` to your host and redeploy — it's the single source of truth |
+| Links display the old `*.workers.dev` (or default) host | `APP_URL` not updated | Set `APP_URL` to your host and redeploy — it's the single source of truth |
 | `https://go.yoursite.com` shows an SSL/"not secure" error right after deploy | Certificate still provisioning | Wait 1–2 min and retry; Cloudflare issues it automatically |
 | Custom domain returns Cloudflare error 1016 / won't resolve | Zone not on the Worker's account, or route not deployed | Confirm the zone is on the **same account**; make sure `APP_URL` is your domain and redeploy (the route is derived from it) |
 | Cookies don't stick / headers look weak on the custom domain | Worker is seeing plain HTTP | Enable **Always Use HTTPS** (Part 1.4) |

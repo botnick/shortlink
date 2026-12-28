@@ -6,7 +6,7 @@
  *
  * This file also hosts the DECEPTION layer's fake-bypass endpoints — realistic
  * decoy routes that never issue a real token (see decoys.ts + the threat model
- * in docs/human-check-v3.md).
+ * in docs/HUMAN-CHECK.md).
  */
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

@@ -69,18 +69,18 @@ GET go.yoursite.com/promo
   ├─ open yet? expired? clicks left?  → notice page or the link's fallback
   ├─ password gate?  → no-JS unlock page (CSP allows no inline scripts)
   ├─ safety interstitial?  → "you're leaving to …" page (admin-toggled)
-  ├─ pickTarget(payload, country, os/device, visitor)   geo rule → per-OS link → A/B split
+  ├─ ruleTarget(payload, request)   smart rules: language, time, query, device, country
+  ├─ pickTarget(payload, country, os/device, visitor)   country rule → per-OS link → A/B split
   └─ 302 + Cache-Control: private, no-store          ◀── deliberately NOT a cacheable 301
         └─ logClick via waitUntil (off the response path)   bot UAs flagged + excluded
 ```
 
 Key decisions:
 
-- **Routing precedence (all from the cached payload, zero extra reads):** a matching per-country
-  rule (`request.cf.country`) wins first, then the per-OS deep links (iOS / Android / desktop),
-  then the A/B split, then the canonical destination. Rules ride inside the KV link payload, so geo/OS routing stays a
+- **Routing precedence (all from the cached payload, zero extra reads):** the first matching smart
+  rule wins, then a per-country rule (`request.cf.country`), then the per-OS deep links (iOS / Android / desktop),
+  then the A/B split, then the canonical destination. Rules ride inside the KV link payload, so routing stays a
   pure in-memory pick on the hot path.
-
 - **`302` + `no-store`, never a cacheable `301`.** This guarantees complete analytics and makes
   destination edits apply on the *very next* click — worth one origin hit per redirect.
 - **The link lookup is a single KV read** on a warm cache. Everything else on the warm path is
@@ -96,7 +96,7 @@ Key decisions:
 **Opening, limits and A/B.** Schedule, fallback and split all travel in the cached link, so they add no
 database read. A click limit does need one exact counter: those links, and only those, ask a Durable
 Object that hands out the remaining clicks one at a time. The A/B side is a hash of the link and the
-visitor's salted IP hash. Country and device rules are applied first and stay out of the test.
+visitor's salted IP hash. Smart, country and device rules are applied first and stay out of the test.
 
 **Link pages.** A link page is an ordinary link with a `page` (title, theme, buttons) instead of a
 destination, so slugs, custom domains, passwords, schedules, QR codes and the KV cache work unchanged.
@@ -210,7 +210,7 @@ reads the answer from the recorded taps. Challenges are
 bound to the caller, single-use and short-lived. In Invisible mode most sign-ins pass without a puzzle;
 sign-ups always get one unless an admin turns that off. A solver written for this puzzle can still beat
 it, so the cost per attempt and the per-account limits matter as much as the puzzle. Threat model and
-measured pass rates: [human-check-v3.md](human-check-v3.md).
+measured pass rates: [HUMAN-CHECK.md](HUMAN-CHECK.md).
 
 ## Custom domains (Cloudflare for SaaS)
 
