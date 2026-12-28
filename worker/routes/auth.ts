@@ -17,7 +17,7 @@ import { recordCheckFailure } from "../lib/captcha/escalation";
 import type { CaptchaAction } from "@shared/captcha";
 import { isEmailBlocked } from "../lib/accountLifecycle";
 import { counterBump, counterGet, isRateLimited } from "../lib/ratelimit";
-import { getClientIp, getCountry, parseUserAgent } from "../lib/geo";
+import { getClientNet, getCountry, parseUserAgent } from "../lib/geo";
 import type { AppContext as Ctx } from "../env";
 
 /** Device snapshot for the session list on the account page. */
@@ -43,7 +43,7 @@ const PAIR_FAIL_LIMIT = 10; // failed logins per (IP + account) / 15 min
 
 /** Shared per-IP throttle for the auth endpoints. */
 async function authThrottled(c: AppContext, map: Record<string, unknown>) {
-  return isRateLimited(c.env, `auth:${getClientIp(c)}`, authRateLimitFrom(map), AUTH_WINDOW_SEC);
+  return isRateLimited(c.env, `auth:${getClientNet(c)}`, authRateLimitFrom(map), AUTH_WINDOW_SEC);
 }
 
 interface ChallengeEvidence {
@@ -65,7 +65,7 @@ async function verifyHumanity(
   body: ChallengeEvidence,
   action: CaptchaAction,
 ): Promise<boolean> {
-  const ip = getClientIp(c) ?? "";
+  const ip = getClientNet(c) ?? "";
   const fail = async () => {
     // Feed the adaptive escalator — this IP's next challenge costs double.
     c.executionCtx.waitUntil(recordCheckFailure(c.env, ip).catch(() => {}));
@@ -183,7 +183,7 @@ auth.post("/login", zValidator("json", loginSchema), async (c) => {
   // Failed-login throttle that survives IP rotation: caps attempts per account
   // and per (IP + account). Checked BEFORE the expensive hash so a grinder can't
   // burn CPU. DO-only (zero KV budget). Keyed by user id, never the email.
-  const ip = getClientIp(c) ?? "";
+  const ip = getClientNet(c) ?? "";
   const acctKey = `authfail:user:${user.id}`;
   const pairKey = `authfail:pair:${ip}:${user.id}`;
   if (

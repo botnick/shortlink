@@ -79,7 +79,7 @@ footer a{color:inherit}
   <a href="https://github.com/botnick/shortlink">GitHub</a>
 </div></header>
 <nav class="guides" aria-label="Guides"><div class="wrap"><ul>
-{%- assign list = "DEPLOYMENT:Deploy,CUSTOM-DOMAINS:Custom domains,CONFIGURATION:Settings,CLOUDFLARE-API-TOKEN:API tokens,WEBHOOKS:Webhooks,ARCHITECTURE:How it works,human-check-v3:Human check,TROUBLESHOOTING:Troubleshooting" | split: "," %}
+{%- assign list = "DEPLOYMENT:Deploy,CUSTOM-DOMAINS:Custom domains,CONFIGURATION:Settings,CLOUDFLARE-API-TOKEN:API tokens,WEBHOOKS:Webhooks,ARCHITECTURE:How it works,human-check-v3:Human check,captcha-demo:Try the CAPTCHA,TROUBLESHOOTING:Troubleshooting" | split: "," %}
 {%- for item in list %}{% assign p = item | split: ":" %}{% assign u = "/" | append: p[0] | append: ".html" %}
   <li><a href="{{ u | relative_url }}"{% if page.url == u %} aria-current="page"{% endif %}>{{ p[1] }}</a></li>
 {%- endfor %}

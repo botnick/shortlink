@@ -10,6 +10,7 @@
  * PASS it. The automation synthesizers (teleport, linear-equal-steps,
  * constant-velocity) must be the ones that score high.
  */
+import { netOf } from "../worker/lib/geo";
 import {
   CHALLENGE_REF_RE,
   VERIFY_TOKEN_RE,
@@ -569,6 +570,37 @@ async function main() {
     check("4 s of drag sent after 0.3 s rejected", hardFailure(long, 300) === "longer-than-real-time");
     check("same drag after 4.2 s accepted", hardFailure(long, 4200) === null);
 
+    // Motion tap: the taps are the answer.
+    {
+      const play = (g: { payload: unknown; secret: unknown }, events: CaptchaEvent[], inputMode: CaptchaInputMode = "touch") =>
+        GAME_PLUGINS["motion-tap"].validate({ payload: g.payload as never, secret: g.secret as never, answer: {}, events, inputMode, tolerance: 1 });
+      const g = GAME_PLUGINS["motion-tap"].generate({ difficulty: "easy" });
+      const spots = (g.secret as { spots: ScenePoint[] }).spots;
+      const off = (d: number) => spots.map((p) => ({ x: p.x + d, y: p.y }));
+      check("motion-tap: 2 taps, 3 for risky requests", spots.length === 2 && (GAME_PLUGINS["motion-tap"].generate({ difficulty: "normal" }).secret as { spots: unknown[] }).spots.length === 3);
+      check("motion-tap: anywhere on the circle counts", play(g, humanTaps(off(11))));
+      check("motion-tap: beside the circle does not", !play(g, humanTaps(off(15))));
+      check("motion-tap: wrong order refused", !play(g, humanTaps([...spots].reverse())));
+      check("motion-tap: one tap refused", !play(g, humanTaps(spots.slice(0, 1))));
+      check("motion-tap: spraying taps refused", !play(g, humanTaps([...spots, ...spots])));
+      const scroll: CaptchaEvent[] = [{ t: "pointer-down", x: 50, y: 60, offsetMs: 300 }, { t: "pointer-move", x: 50, y: 20, offsetMs: 380 }];
+      check("motion-tap: scrolling past first is fine", play(g, [...scroll, ...humanTaps(spots)]));
+      const kb = spots.map((p, i): CaptchaEvent => ({ t: "key-down", targetId: "mark", ...p, offsetMs: 900 + i * 1300 }));
+      check("motion-tap: keyboard crosshair works", play(g, kb, "keyboard"));
+      check("motion-tap: payload names no position", !/spots|"x"|"y"/.test(JSON.stringify(g.payload)));
+      const risk = (events: CaptchaEvent[], inputMode: CaptchaInputMode) =>
+        assessBehavior({ startedAtOffsetMs: 900, completedAtOffsetMs: 3000, viewport: { w: 382, h: 580, dpr: 3 }, inputMode, events }, { issueToSubmitMs: 3000, gameType: "motion-tap" }).score;
+      check("motion-tap: a finger scores 0", risk(humanTaps(spots), "touch") === 0);
+      const driver = spots.flatMap((p, i): CaptchaEvent[] => [{ t: "pointer-move", ...p, offsetMs: 900 + i * 900 }, { t: "pointer-down", ...p, offsetMs: 902 + i * 900 }, { t: "pointer-up", ...p, offsetMs: 903 + i * 900 }]);
+      check("motion-tap: driver clicks score medium", risk(driver, "mouse") >= 30);
+    }
+
+    // One IPv6 customer = one /64.
+    check("netOf: same /64 is one client", netOf("2001:db8:1:2::1") === netOf("2001:db8:1:2:aaaa:bbbb:cccc:dddd"));
+    check("netOf: other /64 is another client", netOf("2001:db8:1:2::1") !== netOf("2001:db8:1:3::1"));
+    check("netOf: IPv4 and mapped IPv4 untouched", netOf("203.0.113.9") === "203.0.113.9" && netOf("::ffff:203.0.113.9") === "203.0.113.9");
+    check("netOf: short forms", netOf("::1") === "0:0:0:0::/64" && netOf(null) === null);
+
     // Honey refs: stateless HMAC-signed, distinct namespace, never a real token.
     const hr = await issueHoneyRef(ENV, "FAKE_BYPASS_PARAMETER_USED");
     check("honey ref format (hcH_)", isHoneyRef(hr) && !hr.startsWith("hc1_"));
@@ -591,15 +623,27 @@ interface Play {
   wrongAnswer?: unknown;
 }
 
+/** A finger tapping each point: uneven gaps, 60-130 ms presses, a little roll. */
+function humanTaps(pts: ScenePoint[], t = 900): CaptchaEvent[] {
+  return pts.flatMap((p, i) => {
+    const down = (t += 700 + i * 137);
+    t += 83 + i * 21;
+    return [
+      { t: "pointer-down" as const, ...p, offsetMs: down },
+      { t: "pointer-up" as const, x: p.x + 0.4, y: p.y - 0.3, offsetMs: t },
+    ];
+  });
+}
+
 function buildCorrectPlay(
   type: GameType,
   g: { payload: unknown; secret: unknown },
 ): Play | null {
   const secret = g.secret as Record<string, unknown>;
   switch (type) {
-    case "motion-link": {
-      const { a, b } = secret as { a: ScenePoint; b: ScenePoint };
-      return { answer: {}, events: humanDrag(a, b), inputMode: "mouse" };
+    case "motion-tap": {
+      const { spots } = secret as { spots: ScenePoint[] };
+      return { answer: {}, events: humanTaps(spots), inputMode: "touch" };
     }
     case "tap-match": {
       const p = g.payload as { objects: { id: string; pos: ScenePoint }[] };

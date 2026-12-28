@@ -52,8 +52,8 @@ interface Positioned {
 }
 
 // Games whose natural interaction is taps (no drag motion) vs a drag stream.
-const TAP_GAMES = new Set(["sort-3", "tap-match"]);
-const DRAG_GAMES = new Set(["motion-link", "slide", "drag-target", "rotate", "connect", "path-trace"]);
+const TAP_GAMES = new Set(["motion-tap", "sort-3", "tap-match"]);
+const DRAG_GAMES = new Set(["slide", "drag-target", "rotate", "connect", "path-trace"]);
 
 export function assessBehavior(
   evidence: CaptchaEvidence,
@@ -128,6 +128,19 @@ export function assessBehavior(
     // is held; a scripted loop fires them on a fixed clock with equal hold times.
     const downs = evidence.events.filter((e) => e.t === "pointer-down");
     const ups = evidence.events.filter((e) => e.t === "pointer-up");
+    // A mouse has to travel to each target, and a finger or button stays down for
+    // some 50-150 ms. Driver clicks (Playwright, CDP, GUI agents) jump straight to
+    // the spot and release in the same instant.
+    if (evidence.inputMode === "mouse" && downs.length > 0 && moves.length < downs.length * 3) {
+      add(20, "tap-without-travel");
+    }
+    if (
+      downs.length > 0 &&
+      downs.length === ups.length &&
+      downs.every((d, i) => ups[i].offsetMs - d.offsetMs < 12)
+    ) {
+      add(25, "zero-length-press");
+    }
     if (downs.length >= 3) {
       const gaps = new Set<number>();
       for (let i = 1; i < downs.length; i++) {

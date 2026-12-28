@@ -15,6 +15,28 @@ export function getClientIp(c: AppContext): string | null {
   return c.req.header("cf-connecting-ip") ?? null;
 }
 
+/** The address to count abuse against. One IPv6 customer owns a whole /64 (2^64
+ *  addresses) and can use a new one for every request, so limits keyed on the full
+ *  address never trip. Phones also swap their own address inside that /64. */
+export function netOf(ip: string | null): string | null {
+  if (!ip || !ip.includes(":")) return ip;
+  const mapped = ip.match(/:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.toLowerCase().split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const end = tail ? tail.split(":") : [];
+    while (groups.length + end.length < 8) groups.push("0");
+    groups.push(...end);
+  }
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** `netOf` for the current request: use this for every rate limit and failure count. */
+export function getClientNet(c: AppContext): string | null {
+  return netOf(getClientIp(c));
+}
+
 /** Privacy: store a salted, truncated SHA-256 of the IP — never the raw IP. */
 export async function hashIp(
   ip: string | null,

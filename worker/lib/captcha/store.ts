@@ -43,11 +43,11 @@ export interface ChallengeRecord {
   expiresAt: Date;
 }
 
-/** Frames are only for drawing; the answer lives in `secret`. Keeping ~13 KB of
+/** Frames are only for drawing; the answer lives in `secret`. Keeping ~22 KB of
  *  static per challenge out of the row keeps D1 small and quick. */
 function storable(game: GameInstance | null): Record<string, unknown> | null {
   if (!game) return null;
-  if (game.payload.game !== "motion-link") return game as unknown as Record<string, unknown>;
+  if (game.payload.game !== "motion-tap") return game as unknown as Record<string, unknown>;
   return { ...game, payload: { ...game.payload, frames: "" } };
 }
 

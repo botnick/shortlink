@@ -233,7 +233,7 @@ export function Account() {
                       </div>
                     </div>
                     {!s.current && (
-                      <Hint label="Sign out this device">
+                      <Hint label="Sign out this device" align="end">
                         <Button
                           variant="ghost"
                           size="icon"

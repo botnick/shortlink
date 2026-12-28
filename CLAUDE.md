@@ -133,8 +133,9 @@ table read via `getAllSettings` — adding settings needs no migration.
   (`humanChallenges`/`humanVerifications` rows, optimistic-concurrency `version` guard) until it
   issues a one-time verification token. Auth's `verifyHumanity()` "siteverifies" by atomically
   consuming that token (single-use, bound to action+hostname+IP-HMAC). Modes: disabled /
-  invisible / game-only. The last game before a token is always `motion-link` (`finalPool()`): its
-  answer exists only as motion between frames of noise and is read from the gesture. The older games
+  invisible / game-only. The last game before a token is always `motion-tap` (`finalPool()`): its
+  answer exists only as motion between frames of noise and is read from the taps. Key every rate limit and
+  failure count on `getClientNet()` (IPv6 /64), never the raw address. The older games
   carry their answer in the payload, so they are warm-ups only; never make one the final game. Games
   live in `worker/lib/captcha/games/` (plugin interface; client renderers in
   `src/components/captcha/games/`). Security is the layered moat (PoW economics + single-use +

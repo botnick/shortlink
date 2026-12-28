@@ -14,7 +14,7 @@ export type VerificationMode =
 
 /** The visual games an admin can put in the rotation pool. */
 export const POOL_GAME_TYPES = [
-  "motion-link",
+  "motion-tap",
   "slide",
   "drag-target",
   "tap-match",
@@ -39,6 +39,9 @@ export type GameDifficulty = "easy" | "normal" | "hard";
  *  positions never appear in answers. */
 export const SCENE_W = 100;
 export const SCENE_H = 66;
+
+/** A press that moves further than this (scene units) is a swipe, not a tap. */
+export const TAP_SLOP = 6;
 
 export interface ScenePoint {
   x: number;
@@ -81,14 +84,16 @@ export interface SceneObject {
 
 // --- Per-game public payloads (rendering data only; no answers) ---------------
 
-/** TV static in which two patches of texture drift. Pure noise in any single
- *  frame; nothing here locates the patches. */
-export interface MotionLinkPayload {
-  game: "motion-link";
+/** A texture that slides one way, and the other way inside one circle per scene.
+ *  Any single frame is pure noise; nothing here locates the circle. */
+export interface MotionTapPayload {
+  game: "motion-tap";
   w: number;
   h: number;
-  /** Number of frames. */
+  /** Frames per scene, played forwards then backwards. */
   count: number;
+  /** Scenes to play in order, one tap each. */
+  scenes: number;
   /** base64; each frame is ceil(w*h/8) bytes, one bit per cell, LSB first. */
   frames: string;
 }
@@ -154,7 +159,7 @@ export interface KeyCountPayload {
 }
 
 export type GamePublicPayload =
-  | MotionLinkPayload
+  | MotionTapPayload
   | DragTargetPayload
   | SlidePayload
   | TapMatchPayload

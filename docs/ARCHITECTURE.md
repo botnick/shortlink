@@ -171,9 +171,10 @@ two-step sign-in off, which is the way back in after losing both the phone and t
 ## Human check (self-hosted CAPTCHA)
 
 Sign-in and sign-up are guarded by a self-hosted check, with **no third party**: a browser
-**proof-of-work**, request and interaction signals, and a short motion puzzle. Two patches of texture
-drift inside TV static, and the visitor draws a line between them. Each frame is random noise, so a
-screenshot shows nothing, and the server reads the answer from the recorded gesture. Challenges are
+**proof-of-work**, request and interaction signals, and a two-tap motion puzzle
+when they are needed ([try it](captcha-demo.html)). A texture slides one way, and the other way inside
+one circle: tap the circle. Each frame is random noise, so a screenshot shows nothing, and the server
+reads the answer from the recorded taps. Challenges are
 bound to the caller, single-use and short-lived. In Invisible mode most sign-ins pass without a puzzle;
 sign-ups always get one unless an admin turns that off. A solver written for this puzzle can still beat
 it, so the cost per attempt and the per-account limits matter as much as the puzzle. Threat model and

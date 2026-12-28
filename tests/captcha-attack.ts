@@ -6,11 +6,10 @@
  * Run: npx tsx tests/captcha-attack.ts   (pure functions — no DB, no network)
  */
 import { GAME_PLUGINS } from "../worker/lib/captcha/games";
-import { solveMotion, twoPeaks, unpack } from "./motion-solver";
+import { solveMotion, unpack, peak } from "./motion-solver";
 import { assessBehavior } from "../worker/lib/captcha/risk";
 import type { CaptchaEvent, CaptchaEvidence, GameType, ScenePoint } from "../shared/captcha";
 
-const ROUNDS = 400;
 const MEDIUM = 30;
 
 type Any = Record<string, any>;
@@ -86,10 +85,10 @@ const payloadReader: Partial<Record<GameType, (p: Any, prompt: string) => Play>>
   },
 };
 
-function run(type: GameType, bot: (p: Any, prompt: string) => Play) {
+function run(type: GameType, bot: (p: Any, prompt: string) => Play, difficulty: "easy" | "normal" = "normal", ROUNDS = 400) {
   let valid = 0, clean = 0;
   for (let i = 0; i < ROUNDS; i++) {
-    const g = GAME_PLUGINS[type].generate({ difficulty: "normal" });
+    const g = GAME_PLUGINS[type].generate({ difficulty });
     const play = bot(JSON.parse(JSON.stringify(g.payload)), g.prompt);
     const inputMode = play.inputMode ?? "mouse";
     const ok = GAME_PLUGINS[type].validate({ payload: g.payload, secret: g.secret, answer: play.answer, events: play.events, inputMode, tolerance: 1 });
@@ -99,7 +98,7 @@ function run(type: GameType, bot: (p: Any, prompt: string) => Play) {
     const evidence = { startedAtOffsetMs: ev[0].offsetMs, completedAtOffsetMs: ev[ev.length - 1].offsetMs, viewport: { w: 390, h: 780, dpr: 2 }, inputMode, events: ev } as CaptchaEvidence;
     if (assessBehavior(evidence, { issueToSubmitMs: 3000, gameType: type }).score < MEDIUM) clean++;
   }
-  return { valid: Math.round((valid / ROUNDS) * 100), clean: Math.round((clean / ROUNDS) * 100) };
+  return { valid: Math.round((valid / ROUNDS) * 1000) / 10, clean: Math.round((clean / ROUNDS) * 1000) / 10 };
 }
 
 console.log("Payload reader (answer taken from the JSON, forged gesture)");
@@ -118,33 +117,37 @@ for (const type of ["slide", "rotate", "drag-target", "connect", "path-trace"] a
 }
 
 // --- Motion game: what does each kind of "eye" see? ---------------------------
-const line = (pts: ScenePoint[]): Play => ({ answer: {}, events: stroke(pts) });
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+const tapAll = (pts: ScenePoint[]): Play => ({ answer: {}, events: taps(pts), inputMode: "touch" });
+const each = (p: Any, see: (f: Float32Array[]) => Float32Array) =>
+  tapAll(Array.from({ length: p.scenes }, (_, s) => peak(see(unpack(p, s)), p.w, p.h)));
 const motionBots: Record<string, (p: Any) => Play> = {
-  "reads the JSON, guesses a line": () => {
-    let a, b;
-    do { a = { x: rnd(11, 88), y: rnd(11, 54) }; b = { x: rnd(11, 88), y: rnd(11, 54) }; } while (Math.hypot(a.x - b.x, a.y - b.y) < 32);
-    return line([a, b]);
-  },
-  "one screenshot (density map)": (p) => line(twoPeaks(unpack(p)[3], p.w, p.h)),
-  "two screenshots (difference)": (p) => {
-    const f = unpack(p);
-    return line(twoPeaks(f[3].map((v, i) => Math.abs(v - f[4][i])), p.w, p.h));
-  },
-  "all frames averaged": (p) => {
-    const f = unpack(p);
-    return line(twoPeaks(f[0].map((_, i) => Math.abs(f.reduce((s, g) => s + g[i], 0) / f.length - 0.5)), p.w, p.h));
-  },
-  "purpose-built motion solver": (p) => line(solveMotion(p)),
+  "always taps the middle, shifted": (p) => tapAll(Array.from({ length: p.scenes }, (_, i) => ({ x: i % 2 ? 66 : 34, y: 33 }))),
+  "one screenshot": (p) => each(p, (f) => f[3]),
+  "two screenshots (difference)": (p) => each(p, (f) => f[3].map((v, i) => Math.abs(v - f[4][i]))),
+  "long exposure (all frames)": (p) => each(p, (f) => f[0].map((_, i) => Math.abs(f.reduce((s, g) => s + g[i], 0) / f.length - 0.5))),
+  "flicker count per cell": (p) => each(p, (f) => f[0].map((_, i) => f.reduce((s, g, k) => s + (k && g[i] !== f[k - 1][i] ? 1 : 0), 0))),
+  "purpose-built motion solver": (p) => tapAll(solveMotion(p)),
 };
-if ("motion-link" in GAME_PLUGINS) {
-  console.log("Motion game");
+for (const difficulty of ["easy", "normal"] as const) {
+  console.log(`Motion game, ${difficulty === "easy" ? "2 taps (everyone)" : "3 taps (risky requests)"}`);
   for (const [name, bot] of Object.entries(motionBots)) {
-    const r = run("motion-link" as GameType, bot);
-    console.log(`  ${name.padEnd(32)} solved ${String(r.valid).padStart(3)}%   clean pass ${String(r.clean).padStart(3)}%`);
+    const r = run("motion-tap", bot, difficulty, 1500);
+    console.log(`  ${name.padEnd(32)} solved ${String(r.valid).padStart(5)}%   clean pass ${String(r.clean).padStart(5)}%`);
   }
+}
+{
+  // The answer is right, but the click comes from a driver: jump, press, release.
+  const driver = (p: Any): Play => {
+    let t = 900;
+    return { answer: {}, inputMode: "mouse", events: solveMotion(p).flatMap((q) => {
+      t += 700 + Math.floor(Math.random() * 400);
+      return [{ t: "pointer-move" as const, ...q, offsetMs: t }, { t: "pointer-down" as const, ...q, offsetMs: t + 2 }, { t: "pointer-up" as const, ...q, offsetMs: t + 4 }];
+    }) };
+  };
+  const r = run("motion-tap", driver, "easy", 400);
+  console.log(`  solver + Playwright-style clicks  solved ${r.valid}%   clean pass ${r.clean}%`);
   const t = performance.now();
   let bytes = 0;
-  for (let i = 0; i < 300; i++) bytes = JSON.stringify(GAME_PLUGINS["motion-link" as GameType].generate({ difficulty: "easy" }).payload).length;
+  for (let i = 0; i < 300; i++) bytes = JSON.stringify(GAME_PLUGINS["motion-tap"].generate({ difficulty: "easy" }).payload).length;
   console.log(`  cost: ${((performance.now() - t) / 300).toFixed(2)} ms to build, ${(bytes / 1024).toFixed(1)} KB sent`);
 }

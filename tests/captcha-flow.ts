@@ -135,9 +135,14 @@ function solve(game: { type: string; prompt: string; payload: Record<string, unk
   });
   const p = game.payload;
   switch (game.type) {
-    case "motion-link": {
-      const [a, b] = solveMotion(p);
-      return { answer: {}, evidence: mk(drag(a, b, 220).events) };
+    case "motion-tap": {
+      let t = 150;
+      const events = solveMotion(p).flatMap((q, i) => {
+        const down = (t += 190 + i * 40);
+        t += 80 + i * 17;
+        return [{ t: "pointer-down", ...q, offsetMs: down }, { t: "pointer-up", ...q, offsetMs: t }];
+      });
+      return { answer: {}, evidence: mk(events as never, "touch") };
     }
     case "tap-match": {
       const objs = p.objects as Obj[];

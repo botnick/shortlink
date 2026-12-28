@@ -38,7 +38,7 @@ export const keyCount: GamePlugin = {
     const secret: Secret = { sequence };
     return {
       type: "key-count",
-      prompt: `Press each arrow key as it appears — ${n} in a row`,
+      prompt: `Press the arrow you see, ${n} in a row`,
       payload,
       secret,
     };

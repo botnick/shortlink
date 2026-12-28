@@ -17,7 +17,7 @@ import { createChallenge, submitChallenge } from "../lib/captcha/service";
 import { decoyResponse, detectDeception } from "../lib/captcha/decoys";
 import { recordDeception, recordHoneypotHit } from "../lib/captcha/escalation";
 import { rateLimited } from "../lib/captcha/rateLimit";
-import { getClientIp } from "../lib/geo";
+import { getClientNet } from "../lib/geo";
 
 /** Evidence is bounded (≤1000 events × ~60 bytes), so 64KB is generous. */
 const MAX_REQUEST_BYTES = 64_000;
@@ -86,7 +86,7 @@ const FAKE_PATHS = [
 ];
 for (const path of FAKE_PATHS) {
   captcha.all(path, async (c) => {
-    const ip = getClientIp(c);
+    const ip = getClientNet(c);
     c.executionCtx.waitUntil(
       recordDeception(c.env, "fakeEndpoint", "FAKE_BYPASS_ENDPOINT", ip ?? undefined).catch(() => {}),
     );

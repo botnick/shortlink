@@ -58,6 +58,7 @@ import { assertSessionSecret } from "./lib/secret";
 import { qrSvg } from "./lib/qrsvg";
 import {
   getClientIp,
+  getClientNet,
   getCountry,
   getReferrer,
   hashIp,
@@ -190,7 +191,7 @@ app.post("/api/unlock/:slug", async (c) => {
     // check, so a per-IP rate limit is its only brake (reuses the admin
     // auth-rate-limit setting; 15-min window like login).
     const map = await getAllSettings(db, schema);
-    if (await isRateLimited(c.env, `unlock:${getClientIp(c)}`, authRateLimitFrom(map), AUTH_WINDOW_SEC)) {
+    if (await isRateLimited(c.env, `unlock:${getClientNet(c)}`, authRateLimitFrom(map), AUTH_WINDOW_SEC)) {
       return linkErrorPage(c, "rate-limited");
     }
     const l = await findLinkRow(db, schema, scope.domainId, slug);

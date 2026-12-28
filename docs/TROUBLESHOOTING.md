@@ -207,8 +207,8 @@ See [WEBHOOKS.md](WEBHOOKS.md).
 **Cause:** the phone's clock is off, or that code was already used.
 **Fix:** turn on automatic time on the phone and enter the next code.
 
-### I can't see the patches in the human check
-**Fix:** press **Keyboard** for the version with arrow keys. If your system asks for reduced motion, you
+### I can't see the circle in the human check
+**Fix:** press **Use arrows** for a version with on-screen arrows that also works with a keyboard. If your system asks for reduced motion, you
 get that one from the start.
 
 ## Local development

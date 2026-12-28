@@ -6,7 +6,7 @@ import { hashPassword, pbkdf2Iterations, verifyPassword } from "../lib/password"
 import { clearSessionCookie } from "../lib/cookies";
 import { isRateLimited } from "../lib/ratelimit";
 import { authRateLimitFrom, getAllSettings } from "../lib/settings";
-import { getClientIp } from "../lib/geo";
+import { getClientNet } from "../lib/geo";
 import { changePasswordSchema, deleteAccountSchema } from "../lib/validators";
 import { softDeleteUser } from "../lib/accountLifecycle";
 import { requireAuth } from "../middleware/auth";
@@ -26,11 +26,11 @@ route.use("*", async (c, next) => {
 });
 
 /** Per-IP throttle on password attempts (same knob as login: authRateLimit). */
-async function throttled(c: Parameters<typeof getClientIp>[0]): Promise<boolean> {
+async function throttled(c: Parameters<typeof getClientNet>[0]): Promise<boolean> {
   const settings = await getAllSettings(c.var.db, c.var.schema);
   return isRateLimited(
     c.env,
-    `account:${getClientIp(c)}`,
+    `account:${getClientNet(c)}`,
     authRateLimitFrom(settings),
     15 * 60,
   );
@@ -38,7 +38,7 @@ async function throttled(c: Parameters<typeof getClientIp>[0]): Promise<boolean>
 
 /** Verify the caller's current password (uniform error). */
 async function checkPassword(
-  c: Parameters<typeof getClientIp>[0],
+  c: Parameters<typeof getClientNet>[0],
   currentPassword: string,
 ): Promise<boolean> {
   const { users } = c.var.schema;

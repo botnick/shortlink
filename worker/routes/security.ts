@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { and, desc, eq } from "drizzle-orm";
 import type { AppContext, AppEnv } from "../env";
 import type { SecurityDTO } from "@shared/types";
-import { getClientIp } from "../lib/geo";
+import { getClientNet } from "../lib/geo";
 import { burnTicket, checkCeremony, fromB64u, issueTicket, keyUsable, ticketValid } from "../lib/passkeys";
 import { verifyPassword } from "../lib/password";
 import { counterBump, counterGet, isRateLimited } from "../lib/ratelimit";
@@ -28,7 +28,7 @@ const MAX_PASSKEYS = 10;
 /** null when the password is right, else the response to send. */
 async function denyPassword(c: AppContext, password: string): Promise<Response | null> {
   const limit = authRateLimitFrom(await getAllSettings(c.var.db, c.var.schema));
-  if (await isRateLimited(c.env, `account:${getClientIp(c)}`, limit, 15 * 60)) {
+  if (await isRateLimited(c.env, `account:${getClientNet(c)}`, limit, 15 * 60)) {
     return c.json({ error: "Too many attempts — please try again later" }, 429);
   }
   const { users } = c.var.schema;

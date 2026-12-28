@@ -1,36 +1,62 @@
 # Human check: a self-hosted game CAPTCHA
 
-## What changed in v4
+## How it works now
 
-We wrote a bot that reads each v3 puzzle from the JSON the browser receives and forges a hand-like
-gesture (`npm run test:captcha:attack`, 400 rounds per game). Seven of the eight v3 games gave it a
-clean pass every time: the notch position, the dot's angle and the arrow sequence were in the payload,
-and shapes could be told apart by counting corners. So:
+Two goals pull against each other: a person should barely notice the check, and a script should not get
+through. So the work is split.
 
-- **The last puzzle is always the motion game.** Two patches of texture drift inside TV static and you
-  draw a line between them. Every frame is random noise, so a screenshot shows nothing, and nothing in
-  the payload names the spots. The v3 games are now only optional warm-ups.
-- **The gesture is the answer.** The server reads where the drag started and ended from the recorded
-  path. Slide and rotate also have to end where their answer claims.
+- **Most people signing in see nothing.** In Invisible mode the browser solves a small proof-of-work in
+  the background while the server scores the request.
+- **Sign-up, and anything that looks risky, gets one short puzzle: two taps.** A texture slides across
+  the picture. Inside one circle it slides the opposite way. Tap that circle, then the next one.
+  [Try it](captcha-demo.html).
+
+There is nothing to drag, spell or read, any spot on the circle counts, and a swipe that starts on the
+picture still scrolls the page. Risky requests, and a retry after a miss, get three taps instead of two.
+
+### Why bots find it hard
+
+Every frame is random noise in every cell, so the circle exists only as movement. Our own bots, 400 to
+1,500 rounds each (`npm run test:captcha:attack`):
+
+| Attacker | Passes 2 taps | Passes 3 taps |
+| --- | --- | --- |
+| Taps the most likely places | 3–4% | 1% |
+| One screenshot | 1% | 0.1% |
+| Difference between two screenshots | 1% | 0.1–0.4% |
+| Long exposure of all frames | 0.5–1% | 0–0.1% |
+| A solver written for this game, tapping like a hand | 100% | 100% |
+| The same solver clicking through Playwright | 0% clean pass | 0% clean pass |
+
+The approach has independent support. A 2026 study of motion-defined CAPTCHAs measured 99.6% accuracy for
+people and at most 16.8% for GUI agents, close to random guessing
+([arXiv:2609.27461](https://arxiv.org/abs/2609.27461)). Their puzzles are not ours, so read that as
+evidence for the idea, not as a score for this game.
+
+**The limit:** the solver rows. Someone who studies this game and also imitates a human hand passes it.
+After that, proof-of-work, rate limits and per-account limits are what slow them down. No CAPTCHA you
+host yourself removes that limit.
+
+### Around the puzzle
+
+- **The taps are the answer.** The server reads them from the recorded events; the browser never knows
+  if they were right.
+- **Driver clicks stand out.** A mouse that jumps to the target without travelling, or a press that
+  lasts no time at all, raises the risk score. Two rounds like that are refused.
 - **A recording can't be longer than real time**, and a drag that was already used is refused.
-- **Sign-up always asks for one game**, even in Invisible mode (admin setting).
 - **Proof-of-work starts higher** for requests that don't look like a browser.
+- **Limits count an IPv6 /64 as one visitor.** One customer owns all 2^64 addresses in it, so counting
+  single addresses never stopped anyone.
+- **The v3 games are optional warm-ups.** They carry their answer in the payload, and a bot passed most of
+  them every time.
 
-| Attacker | Clean pass on the motion game |
-| --- | --- |
-| Reads the JSON and guesses a line | 2% |
-| One screenshot | 2% |
-| Difference between two frames | 1% |
-| Average of all frames | 13–18% |
-| A solver written for this game (motion correlation) | 100% |
-
-The last row is the honest limit: someone who studies this game can beat it, and then only
-proof-of-work, rate limits and per-account limits slow them down. The keyboard lane, which screen
-reader users need, still shows its arrows to the browser. It costs 8× the proof-of-work and can be
-opened 12 times per 10 minutes from one address. People who prefer reduced motion start there.
+**The arrow version** is for screen readers, keyboards, and people who asked their device for less motion
+(they start there). It has on-screen arrows, so it works on a phone. It still shows its arrows to the
+browser, which makes it the easiest lane to script, so it costs 8× the proof-of-work and opens at most
+12 times per 10 minutes from one network.
 
 The rest of this page describes the layers around the game. They were built for v3 and still apply;
-where a section says a visual game can be the last one, the list above wins.
+where a section says a v3 game can be the last one, the text above wins.
 
 A self-hosted, server-authoritative human-verification layer for sign-in and
 sign-up. Turnstile-style lifecycle (challenge → token → siteverify-on-consume).
@@ -401,7 +427,7 @@ reveal multiplies request count against the $0 free-tier quota for little gain
   deferred because on a keyboard lane it multiplies requests against the $0 quota
   for little added security (the answer is the on-screen arrow either way). This is
   the same client-trust gap Turnstile closes only with private browser attestation.
-- **Motion correlation.** A solver written for the motion game passes it (table at the top).
+- **Motion correlation.** A solver written for the motion game passes it if it also moves like a person (table at the top).
 - **PoW on very low-end devices.** Difficulty is admin-tunable; the default (16
   bits) solves in tens of ms in the Web Worker and runs in the background while
   the user plays, escalating only on failure. Extreme low-end hardware is slower.

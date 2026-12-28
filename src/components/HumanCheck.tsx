@@ -1,6 +1,6 @@
 import "@fontsource/press-start-2p/400.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Keyboard, Loader2, Shuffle } from "lucide-react";
+import { Check, Keyboard, Loader2, MousePointerClick, Shuffle } from "lucide-react";
 import type {
   CaptchaAction,
   CaptchaChallengeDTO,
@@ -59,7 +59,7 @@ export function HumanCheck({
   phaseRef.current = phase;
   // Phase H — once a user opts into the keyboard-only check, stay on it.
   // Anyone who asked their system for less motion starts there: the main game is
-  // made of moving static.
+  // made of motion.
   const accessibleRef = useRef(
     typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -133,7 +133,7 @@ export function HumanCheck({
       recRef.current = new EvidenceRecorder(ch.limits.maxEvents);
       setGame(res.game);
       setProgress({ total: res.gamesTotal, index: res.gameIndex });
-      setHint(res.status === "retry" ? "Not quite — fresh puzzle, try again" : null);
+      setHint(res.status === "retry" ? "Not quite. Here is a new one" : null);
       setPhase("playing");
     } catch (err) {
       if (ctl.signal.aborted) return;
@@ -265,30 +265,28 @@ export function HumanCheck({
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span aria-live="polite">{hint ?? " "}</span>
             <div className="flex shrink-0 items-center gap-1.5">
-              {!accessibleRef.current && (
-                <button
-                  type="button"
-                  aria-label="Switch to a keyboard-only challenge"
-                  className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
-                  onClick={() => {
-                    accessibleRef.current = true;
-                    remintsRef.current = 0;
-                    void mint();
-                  }}
-                >
-                  <Keyboard className="size-3" /> Keyboard
-                </button>
-              )}
+              <button
+                type="button"
+                className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
+                onClick={() => {
+                  accessibleRef.current = !accessibleRef.current;
+                  remintsRef.current = 0;
+                  void mint();
+                }}
+              >
+                {accessibleRef.current ? <MousePointerClick className="size-3" /> : <Keyboard className="size-3" />}
+                {accessibleRef.current ? "Tap instead" : "Use arrows"}
+              </button>
               <button
                 type="button"
                 aria-label="Get a different puzzle"
-                className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
+                className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
                 onClick={() => {
                   remintsRef.current = 0;
                   void mint();
                 }}
               >
-                <Shuffle className="size-3" /> {accessibleRef.current ? "New" : "New puzzle"}
+                <Shuffle className="size-3" /> New
               </button>
             </div>
           </div>

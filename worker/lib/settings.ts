@@ -418,7 +418,7 @@ export function challengeModeFrom(map: Record<string, unknown>): VerificationMod
 // The pool only decides warm-ups: whatever is in it, the last game before a token
 // is the motion game (see finalPool). The other games put their answer in the
 // payload, so they are off unless an admin wants a longer check.
-const DEFAULT_GAMES: GameType[] = ["motion-link"];
+const DEFAULT_GAMES: GameType[] = ["motion-tap"];
 
 /** Which VISUAL games the pool may serve. Unknown/non-pool entries (e.g. the
  *  accessible `key-count`, which is never in the rotation) are dropped; an empty

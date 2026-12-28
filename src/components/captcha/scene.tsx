@@ -239,11 +239,11 @@ export function useGameSurface(rec: EvidenceRecorder) {
     viewBox: `0 0 ${SCENE_W} ${SCENE_H}`,
     className: "size-full touch-none select-none",
     onPointerDownCapture: (e: ReactPointerEvent<SVGSVGElement>) =>
-      rec.pointer("pointer-down", toScene(e), e.pointerType, e.isTrusted),
+      rec.pointer("pointer-down", toScene(e), e.pointerType, e.isTrusted, e.timeStamp),
     onPointerMoveCapture: (e: ReactPointerEvent<SVGSVGElement>) =>
-      rec.pointer("pointer-move", toScene(e), e.pointerType, e.isTrusted),
+      rec.pointer("pointer-move", toScene(e), e.pointerType, e.isTrusted, e.timeStamp),
     onPointerUpCapture: (e: ReactPointerEvent<SVGSVGElement>) =>
-      rec.pointer("pointer-up", toScene(e), e.pointerType, e.isTrusted),
+      rec.pointer("pointer-up", toScene(e), e.pointerType, e.isTrusted, e.timeStamp),
   } as const;
 
   return { ref, toScene, surfaceProps };

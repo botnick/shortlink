@@ -7,7 +7,7 @@ import type { GameDifficulty, GameType } from "@shared/captcha";
 import { pick, sceneId } from "../rng";
 import type { GamePlugin, GeneratedGame } from "./types";
 import { dragTarget } from "./dragTarget";
-import { motionLink } from "./motionLink";
+import { motionTap } from "./motionTap";
 import { slide } from "./slide";
 import { tapMatch } from "./tapMatch";
 import { rotate } from "./rotate";
@@ -17,7 +17,7 @@ import { pathTrace } from "./pathTrace";
 import { keyCount } from "./keyCount";
 
 export const GAME_PLUGINS: Record<GameType, GamePlugin> = {
-  "motion-link": motionLink,
+  "motion-tap": motionTap,
   slide,
   "drag-target": dragTarget,
   "tap-match": tapMatch,
@@ -44,7 +44,7 @@ export interface GameInstance extends GeneratedGame {
  * than one game; the final slot is always the motion game.
  */
 export function finalPool(): GameType[] {
-  return ["motion-link"];
+  return ["motion-tap"];
 }
 
 /**

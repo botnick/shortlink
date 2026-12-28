@@ -17,7 +17,7 @@ import { SettingsCard } from "./SettingsCard";
 import type { SettingsPatch } from "./useSettingsData";
 
 const GAME_LABELS: Record<(typeof POOL_GAME_TYPES)[number], string> = {
-  "motion-link": "Link the drifting patches",
+  "motion-tap": "Tap the odd motion",
   slide: "Slide to notch",
   "drag-target": "Drag to target",
   "tap-match": "Tap the shape",

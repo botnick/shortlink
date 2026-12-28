@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import type { GameType } from "@shared/captcha";
 import type { GameProps } from "./types";
 import { DragTargetGame } from "./DragTargetGame";
-import { MotionLinkGame } from "./MotionLinkGame";
+import { MotionTapGame } from "./MotionTapGame";
 import { SlideGame } from "./SlideGame";
 import { TapMatchGame } from "./TapMatchGame";
 import { RotateGame } from "./RotateGame";
@@ -12,7 +12,7 @@ import { PathTraceGame } from "./PathTraceGame";
 import { KeyCountGame } from "./KeyCountGame";
 
 export const GAME_VIEWS: Record<GameType, ComponentType<GameProps>> = {
-  "motion-link": MotionLinkGame,
+  "motion-tap": MotionTapGame,
   slide: SlideGame,
   "drag-target": DragTargetGame,
   "tap-match": TapMatchGame,

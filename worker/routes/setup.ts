@@ -10,7 +10,7 @@ import { invalidateSeo } from "../lib/seo";
 import { invalidatePublicConfig } from "../lib/appconfig";
 import { timingSafeEqual } from "../lib/encoding";
 import { isRateLimited } from "../lib/ratelimit";
-import { getClientIp } from "../lib/geo";
+import { getClientNet } from "../lib/geo";
 import type { UserDTO } from "@shared/types";
 
 // Throttle setup-token guessing: a handful of attempts per IP per 15 min. The
@@ -45,7 +45,7 @@ setup.post("/", zValidator("json", setupSchema), async (c) => {
   if (
     await isRateLimited(
       c.env,
-      `setup:${getClientIp(c)}`,
+      `setup:${getClientNet(c)}`,
       SETUP_MAX_ATTEMPTS,
       SETUP_WINDOW_SEC,
     )

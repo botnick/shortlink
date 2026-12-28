@@ -1,0 +1,74 @@
+---
+layout: default
+title: Try the CAPTCHA
+seo_title: "Try a CAPTCHA that screenshots can't read"
+description: "Play Shortlink's human check in your browser. Two taps for a person, plain noise in every screenshot."
+---
+<style>
+.demo{max-width:26rem;border:1px solid var(--line);border-radius:.9rem;background:#fff;padding:1rem;margin:1.75rem 0}
+.demo p{margin:0}
+.demo .row{display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:2.9rem}
+.demo .ask{font-weight:600;margin-bottom:.6rem}
+.demo .stage{position:relative;aspect-ratio:100/66;border-radius:.6rem;overflow:hidden;background:#1e2954;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.demo canvas{position:absolute;inset:0;width:100%;height:100%}
+.demo i{position:absolute;width:11%;aspect-ratio:1;border:3px solid #fff;border-radius:50%;translate:-50% -50%;pointer-events:none}
+.demo i.miss{border-style:dashed}
+.demo button{font:600 1rem Plex,system-ui,sans-serif;min-height:2.75rem;padding:.3rem 1rem;border:1px solid var(--line);border-radius:.6rem;background:var(--tint);color:var(--ink);cursor:pointer}
+</style>
+<h1>Try the human check</h1>
+<p>One circle moves against the rest. Tap it, then tap the next one. That is the whole check.</p>
+<div class="demo">
+  <p class="ask">Tap the circle that moves the other way</p>
+  <div class="stage" id="stage"><canvas id="c" width="100" height="66" role="img" aria-label="Moving texture with one circle moving the other way"></canvas></div>
+  <div class="row"><p id="msg" aria-live="polite">Tap 1 of 2</p>
+  <button type="button" id="freeze">Freeze it</button></div>
+</div>
+<p>Press <b>Freeze it</b> to see what a screenshot contains. The circle is gone, because it only exists as movement. That is why bots that work from screenshots do no better than guessing.</p>
+<p>This page is only the picture. It runs in your browser and sends nothing. In the app the server draws the frames, keeps the answer to itself and checks the taps, and most people signing in never see a puzzle at all. <a href="human-check-v3.html">How the whole check works, and what can still beat it</a>.</p>
+<script>
+(() => {
+  const W = 100, H = 66, N = 10, R = 11, REACH = 12, FPS = 14;
+  const $ = (id) => document.getElementById(id), ctx = $("c").getContext("2d"), stage = $("stage");
+  const rnd = (n) => Math.floor(Math.random() * n);
+  let frames, spot, hits, t0, frozen = false, done = false, shown = -1, down = null;
+  function scene() {
+    const prev = spot;
+    do spot = { x: 12 + rnd(W - 24), y: 12 + rnd(H - 24) }; while (prev && Math.hypot(prev.x - spot.x, prev.y - spot.y) < 26);
+    const tw = W + 2 * N, size = tw * (H + 2 * N);
+    const [a, b] = [0, 1].map(() => Uint8Array.from({ length: size }, () => rnd(2)));
+    const [vx, vy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][rnd(4)];
+    frames = Array.from({ length: N }, (_, f) => {
+      const img = ctx.createImageData(W, H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const own = (x - spot.x) ** 2 + (y - spot.y) ** 2 <= R * R, s = own ? -f : f;
+        const on = (own ? b : a)[(y - vy * s + N) * tw + x - vx * s + N];
+        img.data.set(on ? [142, 162, 222, 255] : [30, 41, 84, 255], (y * W + x) * 4);
+      }
+      return img;
+    });
+    shown = -1;
+  }
+  function start() { hits = 0; done = false; t0 = performance.now(); stage.querySelectorAll("i").forEach((e) => e.remove()); scene(); $("msg").textContent = "Tap 1 of 2"; }
+  function draw(t) {
+    const k = Math.floor((t / 1000) * FPS) % (2 * N - 2), f = k < N ? k : 2 * N - 2 - k;
+    if ((!frozen || shown < 0) && f !== shown) ctx.putImageData(frames[(shown = f)], 0, 0);
+    requestAnimationFrame(draw);
+  }
+  const at = (e) => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+  stage.addEventListener("pointerdown", (e) => (down = at(e)));
+  stage.addEventListener("pointercancel", () => (down = null));
+  stage.addEventListener("pointerup", (e) => {
+    const p = down, q = at(e); down = null;
+    if (!p || Math.hypot(p.x - q.x, p.y - q.y) > 6) return;
+    if (done) return start();
+    const ok = Math.hypot(p.x - spot.x, p.y - spot.y) <= REACH;
+    stage.querySelectorAll("i").forEach((el) => el.remove());
+    const m = document.createElement("i"); m.style.left = p.x + "%"; m.style.top = p.y / H * 100 + "%"; if (!ok) m.className = "miss"; stage.append(m);
+    if (!ok) { $("msg").textContent = "Not there. Try again"; return; }
+    if (++hits < 2) { scene(); $("msg").textContent = "Tap 2 of 2"; return; }
+    done = true; $("msg").textContent = `Passed in ${((performance.now() - t0) / 1000).toFixed(1)} s. Tap to replay`;
+  });
+  $("freeze").addEventListener("click", () => { frozen = !frozen; $("freeze").textContent = frozen ? "Let it move" : "Freeze it"; });
+  start(); requestAnimationFrame(draw);
+})();
+</script>

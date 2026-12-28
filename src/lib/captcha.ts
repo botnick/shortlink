@@ -51,6 +51,15 @@ export class EvidenceRecorder {
     return Math.max(0, Math.round(performance.now() - this.t0));
   }
 
+  /** When the input really happened. On a busy phone the press and the release can
+   *  reach us together; their own timestamps still say how long the finger was down. */
+  private at(stamp?: number): number {
+    const now = this.offset();
+    const t = stamp === undefined ? now : Math.round(stamp - this.t0);
+    const last = this.events[this.events.length - 1]?.offsetMs ?? 0;
+    return Math.max(last, t > 0 && t <= now ? t : now);
+  }
+
   /** Forget the gesture so far (a stray tap), keeping the clock running. */
   reset() {
     this.events = [];
@@ -71,6 +80,7 @@ export class EvidenceRecorder {
     pt: ScenePoint,
     pointerType: string,
     isTrusted = true,
+    stamp?: number,
   ) {
     if (!isTrusted) this.sawUntrusted = true; // synthetic dispatchEvent (bot)
     if (type === "pointer-move") {
@@ -81,7 +91,7 @@ export class EvidenceRecorder {
     const kind: PointerKind =
       pointerType === "touch" || pointerType === "pen" ? pointerType : "mouse";
     this.modes.add(kind);
-    this.push({ t: type, x: round1(pt.x), y: round1(pt.y), offsetMs: this.offset() });
+    this.push({ t: type, x: round1(pt.x), y: round1(pt.y), offsetMs: this.at(stamp) });
   }
 
   /** Keyboard action on an element; movement keys also carry the piece's

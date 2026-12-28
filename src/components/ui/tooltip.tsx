@@ -11,11 +11,14 @@ export function Hint({
   label,
   children,
   side = "top",
+  align = "center",
   className,
 }: {
   label: string;
   children: ReactNode;
   side?: "top" | "bottom";
+  /** "end" for a control at the right edge, so the label can't widen the page. */
+  align?: "center" | "end";
   className?: string;
 }) {
   return (
@@ -24,7 +27,8 @@ export function Hint({
       <span
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 scale-95 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs font-medium text-background opacity-0 shadow-md transition duration-150 group-hover/hint:scale-100 group-hover/hint:opacity-100 group-focus-within/hint:scale-100 group-focus-within/hint:opacity-100",
+          "pointer-events-none absolute z-50 scale-95 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-xs font-medium text-background opacity-0 shadow-md transition duration-150 group-hover/hint:scale-100 group-hover/hint:opacity-100 group-focus-within/hint:scale-100 group-focus-within/hint:opacity-100",
+          align === "end" ? "right-0 origin-right" : "left-1/2 -translate-x-1/2",
           side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
         )}
       >

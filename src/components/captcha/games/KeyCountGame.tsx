@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { KeyCountPayload, ScenePoint } from "@shared/captcha";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { darken, lighten, pixelate } from "@/lib/pixel";
 import { cn } from "@/lib/utils";
 import { CaptchaPaletteContext } from "../themes";
@@ -37,6 +38,14 @@ function rotPoly(poly: ScenePoint[], k: number): ScenePoint[] {
 const DIR_TURNS: Record<string, number> = { right: 0, down: 1, left: 2, up: 3 };
 
 const ARROW_CELLS = 13;
+
+/** On-screen arrow pad, laid out like the keys on a keyboard. */
+const PAD = [
+  ["up", ArrowUp, "col-start-2"],
+  ["left", ArrowLeft, "col-start-1 row-start-2"],
+  ["down", ArrowDown, "row-start-2"],
+  ["right", ArrowRight, "row-start-2"],
+] as const;
 
 /** The direction arrow drawn in the same pixel-art style as the game pieces —
  *  rasterized polygon, darker outline + lighter top bevel, recolored to the
@@ -123,44 +132,50 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
   const done = index >= total;
   const current = sequence[Math.min(index, total - 1)];
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+  const press = (dir: string, isTrusted: boolean) => {
     if (disabled || done) return;
-    if (e.key === ARROW_KEY[sequence[index]]) {
+    if (dir === sequence[index]) {
       // Correct arrow — record it and reveal the next one; the last press
       // auto-submits (no Enter needed).
-      e.preventDefault();
-      rec.key(`key-${sequence[index]}`, undefined, e.isTrusted);
+      rec.key(`key-${dir}`, undefined, isTrusted);
       const next = index + 1;
       setIndex(next);
       if (next >= total) onAnswer({ pressed: total });
-    } else if (e.key.startsWith("Arrow")) {
+    } else {
       // Wrong arrow — nudge, keep the same prompt.
-      e.preventDefault();
       setMiss(true);
       setTimeout(() => setMiss(false), 400);
     }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const dir = Object.keys(ARROW_KEY).find((d) => ARROW_KEY[d] === e.key);
+    if (!dir) return;
+    e.preventDefault();
+    press(dir, e.isTrusted);
   };
 
   return (
     <div
       ref={ref}
       role="group"
-      aria-label={`Press each arrow key as it appears, ${total} in a row`}
+      aria-label={`Press the arrow you see, ${total} in a row`}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={onKeyDown}
       className={cn(
-        "relative flex size-full flex-col items-center justify-center gap-3 p-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative flex size-full items-center justify-center p-1.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring",
         miss && "hc-shake",
       )}
     >
       {/* The keyboard game's content is centered, so a busy theme backdrop (sun,
           grid) fights it. Sit it on a calm translucent panel — the theme still
           shows around the card, but the pixel arrow + counter read cleanly. */}
-      <div className="relative flex flex-col items-center gap-3 rounded-xl border-2 border-white/15 bg-[#0a0e1c]/80 px-6 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-[2px]">
+      <div className="relative flex items-center gap-2 rounded-xl border-2 border-white/15 bg-[#0a0e1c]/80 p-1.5 min-[360px]:gap-3 min-[360px]:p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-[2px]">
+        <div className="flex flex-col items-center gap-2.5">
         {/* Keyed on the step so it re-pops on every correct press — the feedback
             that the key registered and the next arrow is up. A soft accent glow
             sits behind it. */}
-        <div key={index} className="hc-pop relative grid size-16 place-items-center" aria-hidden="true">
+        <div key={index} className="hc-pop relative grid size-12 place-items-center min-[360px]:size-16" aria-hidden="true">
           <div
             className="absolute inset-0 rounded-full opacity-70 blur-md"
             style={{ background: `radial-gradient(circle, ${accent}66, transparent 60%)` }}
@@ -171,12 +186,12 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
         </div>
         {/* Progress pips: a little gem diamond per step — filled + glowing once
             done, the current one pulsing. */}
-        <div className="flex gap-2" aria-hidden="true">
+        <div className="flex gap-1 min-[360px]:gap-2" aria-hidden="true">
           {sequence.map((_, i) => (
             <span
               key={i}
               className={cn(
-                "size-2.5 rotate-45 rounded-[1px] border transition-all",
+                "size-2 rotate-45 rounded-[1px] border transition-all",
                 i === index && !done && "hc-pulse",
               )}
               style={{
@@ -187,9 +202,28 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
             />
           ))}
         </div>
-        <p className="hc-pixel text-[8px] leading-relaxed text-white/80" aria-hidden="true">
-          {done ? "Done!" : `Press the ${current} arrow`}
+        <p className="hc-pixel text-[8px] leading-relaxed text-white/80 max-[359px]:hidden" aria-hidden="true">
+          {done ? "Done!" : `Press ${current}`}
         </p>
+        </div>
+        {/* Phones have no arrow keys, and people who turned motion down start here. */}
+        <div className="grid shrink-0 grid-cols-3 gap-1">
+          {PAD.map(([dir, Icon, cell]) => (
+            <button
+              key={dir}
+              type="button"
+              aria-label={`${dir} arrow`}
+              disabled={disabled}
+              onClick={(e) => press(dir, e.isTrusted)}
+              className={cn(
+                "grid size-10 touch-manipulation min-[360px]:size-11 place-items-center rounded-lg border border-white/20 bg-white/10 text-white active:bg-white/30",
+                cell,
+              )}
+            >
+              <Icon className="size-5" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
         {/* Full progress for screen readers (the visible copy stays short). */}
         <span className="sr-only" aria-live="polite">
           {done

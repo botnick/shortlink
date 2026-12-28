@@ -86,8 +86,8 @@ One short link can open a German store page in Germany, the App Store on iPhone 
   injected into the page `<head>`, plus `/sitemap.xml` and `/robots.txt` — all driven by the admin
   branding settings, with a one-switch indexing toggle.
 - **Accounts** — email + password, **passkeys**, two-step sign-in with recovery codes, active-session
-  list, soft-delete account closure. A **self-hosted human check** (proof-of-work plus a motion puzzle
-  that a screenshot can't solve — no third party) guards sign-in / sign-up.
+  list, soft-delete account closure. A **self-hosted human check** (silent proof-of-work, plus a
+  [two-tap puzzle](https://botnick.github.io/shortlink/captcha-demo.html) that a screenshot can't solve, no third party) guards sign-in / sign-up.
 - **Public REST API + API keys** and an **MCP server** (12 tools) so AI agents can manage links.
 - **Admin console** — branding/SEO, abuse limits, custom-domain setup (with a free-tier cost cap),
   AI assistant + click-logging mode toggles, retention — **everything is configured in the app;

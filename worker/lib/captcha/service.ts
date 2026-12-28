@@ -31,7 +31,7 @@ import {
   type CaptchaConfig,
 } from "../settings";
 import { rateLimited } from "./rateLimit";
-import { getClientIp } from "../geo";
+import { getClientNet } from "../geo";
 import { counterBump, counterGet } from "../ratelimit";
 import {
   escalationFor,
@@ -138,7 +138,7 @@ export async function createChallenge(
   const cfg = captchaConfigFrom(map);
   if (cfg.mode === "disabled") return { ok: false, error: "disabled" };
 
-  const ip = getClientIp(c);
+  const ip = getClientNet(c);
   if (await rateLimited(c.env, `hc-create:${ip}`, cfg.createLimit, 60)) {
     return { ok: false, error: "rate-limited" };
   }
@@ -281,7 +281,7 @@ export async function submitChallenge(
   const schema = c.var.schema;
   const map = await getCachedSettings(db, schema);
   const cfg = captchaConfigFrom(map);
-  const ip = getClientIp(c);
+  const ip = getClientNet(c);
 
   if (await rateLimited(c.env, `hc-verify:${ip}`, cfg.verifyLimit, 60)) {
     return { ok: false, status: 429 };
@@ -556,7 +556,10 @@ export async function submitChallenge(
         : row.gameIndex >= row.gamesTotal - 1
           ? finalPool()
           : cfg.games;
-    const next = generateGame(retryPool, game.difficulty, [game.type]);
+    // After a miss the motion game asks for three taps instead of two: a second more
+    // for a person, five times fewer lucky guesses for a script.
+    const difficulty = game.type === "motion-tap" ? "normal" : game.difficulty;
+    const next = generateGame(retryPool, difficulty, [game.type]);
     const won = await claimChallengeStep(db, schema, row.id, row.version, {
       retries,
       game: next,
@@ -679,7 +682,7 @@ export async function consumeHumanToken(
   // clear bypass attempt: log it, escalate, and reject. It never had a record,
   // so it could never have verified anyway — this just makes the trap visible.
   if (isDecoyToken(token)) {
-    const ip = getClientIp(c);
+    const ip = getClientNet(c);
     c.executionCtx.waitUntil(
       recordDeception(c.env, "decoyToken", "DECOY_TOKEN_USED", ip ?? undefined).catch(() => {}),
     );
@@ -699,7 +702,7 @@ export async function consumeHumanToken(
     row.expiresAt.getTime() >= Date.now() &&
     row.action === action &&
     row.hostname === (c.req.header("host") ?? "") &&
-    row.clientKey === (await clientKeyFor(c.env, getClientIp(c)));
+    row.clientKey === (await clientKeyFor(c.env, getClientNet(c)));
   if (!ok) {
     console.warn("humancheck consume rejected:", action, row.challengeId.slice(0, 8));
     return ok;
