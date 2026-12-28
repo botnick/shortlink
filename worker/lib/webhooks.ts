@@ -48,11 +48,25 @@ const DISCORD_TITLE: Record<WebhookEvent, string> = {
   "link.limit_reached": "Click limit reached",
   "link.dead": "Destination not responding",
   "link.recovered": "Destination is back",
+  "summary.weekly": "Your week in clicks",
   "webhook.test": "Test from your link shortener",
 };
 
 function discordBody(payload: string): string {
   const { type, data } = JSON.parse(payload) as { type: WebhookEvent; data: Record<string, unknown> };
+  if (type === "summary.weekly") {
+    const { clicks, previousClicks: before, topLinks } = data as {
+      clicks: number;
+      previousClicks: number;
+      topLinks: { shortUrl: string; clicks: number }[];
+    };
+    const change = before ? ` (${clicks >= before ? "+" : ""}${Math.round(((clicks - before) / before) * 100)}% on the week before)` : "";
+    const lines = topLinks.map((l, i) => `${i + 1}. <${l.shortUrl}> · ${l.clicks}`);
+    return JSON.stringify({
+      content: [`**${DISCORD_TITLE[type]}**`, `${clicks} clicks${change}`, ...lines].join("\n").slice(0, 1900),
+      allowed_mentions: { parse: [] },
+    });
+  }
   const extra = [data.country, data.device, data.source === "qr" ? "QR scan" : null, data.status && `HTTP ${data.status}`]
     .filter(Boolean)
     .join(" · ");

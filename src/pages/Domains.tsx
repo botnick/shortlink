@@ -22,6 +22,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { tr, trx } from "@/i18n";
 import { useConfig } from "@/lib/config";
+import { DomainRedirects } from "@/components/DomainRedirects";
 
 const HOST_RE = /^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/;
 
@@ -337,6 +338,12 @@ export function Domains() {
                         <NoticeBox>{tr("Live — your short links now work at")}{" "}
                           <strong className="text-foreground">{d.hostname}</strong>.
                         </NoticeBox>
+                      )}
+                      {done && (
+                        <DomainRedirects
+                          domain={d}
+                          onSaved={(n) => setDomains((list) => (list ?? []).map((x) => (x.id === n.id ? n : x)))}
+                        />
                       )}
                     </div>
                   )}

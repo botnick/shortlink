@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import {
+  Archive,
+  ArchiveRestore,
   BarChart3,
+  Check,
+  CopyPlus,
+  Download,
+  ListFilter,
   ExternalLink,
   LayoutList,
   Link2,
@@ -34,6 +40,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Hint } from "@/components/ui/tooltip";
 import { CopyButton } from "@/components/CopyButton";
+import { BulkBar } from "@/components/BulkBar";
+import { Checkbox } from "@/components/ui/checkbox";
 import { tr } from "@/i18n";
 import {
   DropdownMenu,
@@ -43,6 +51,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+type Filter = "" | "active" | "paused" | "expired" | "dead" | "page" | "archived";
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "", label: tr("All links") },
+  { value: "active", label: tr("Working") },
+  { value: "paused", label: tr("Turned off") },
+  { value: "expired", label: tr("Expired") },
+  { value: "dead", label: tr("Destination not working") },
+  { value: "page", label: tr("Link pages") },
+  { value: "archived", label: tr("Archived") },
+];
+
 export function Dashboard() {
   const [links, setLinks] = useState<LinkDTO[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -51,6 +70,13 @@ export function Dashboard() {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("");
+  const [sort, setSort] = useState<"" | "clicks">("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [selecting, setSelecting] = useState(false);
+  // The link you already have for the address just typed into quick create.
+  const [existing, setExisting] = useState<LinkDTO | null>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [quickUrl, setQuickUrl] = useState("");
@@ -75,10 +101,26 @@ export function Dashboard() {
       if (cur) params.set("cursor", cur);
       if (pid) params.set("projectId", pid);
       if (tag) params.set("tag", tag);
+      if (filter) params.set("filter", filter);
+      if (sort) params.set("sort", sort);
       return api.get<LinkListDTO>(`/links?${params}`);
     },
-    [],
+    [filter, sort],
   );
+
+  // "/" searches and "c" creates, unless you're typing somewhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || el.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        searchBox.current?.focus();
+      } else if (e.key === "c") navigate("/dashboard/links/new");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
 
   // Debounce the search box.
   useEffect(() => {
@@ -90,6 +132,7 @@ export function Dashboard() {
   useEffect(() => {
     const id = ++reqId.current;
     setLoading(true);
+    setPicked(new Set());
     fetchPage(search, null, selectedId, activeTag)
       .then((data) => {
         if (id !== reqId.current) return;
@@ -148,11 +191,18 @@ export function Dashboard() {
     if (!quickValid || quickSubmitting) return;
     setQuickSubmitting(true);
     try {
+      // Pressing it again after the hint makes a second link on purpose.
+      if (existing?.destination !== quickDestination) {
+        const q = new URLSearchParams({ destination: quickDestination, ...(selectedId ? { projectId: selectedId } : {}) });
+        const { links: same } = await api.get<LinkListDTO>(`/links?${q}`);
+        if (same[0]) return setExisting(same[0]);
+      }
       const { link } = await api.post<{ link: LinkDTO }>("/links", {
         destination: quickDestination,
         projectId: selectedId ?? undefined,
       });
       upsert(link);
+      setExisting(null);
       setQuickUrl("");
       void refreshProjects();
       toast.success(tr("Short link created"));
@@ -175,6 +225,26 @@ export function Dashboard() {
       toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     }
   }
+
+  async function setArchived(link: LinkDTO, archived: boolean) {
+    try {
+      await api.patch(`/links/${link.id}`, { archived });
+      setLinks((prev) => prev.filter((l) => l.id !== link.id));
+      toast.success(archived ? tr("Archived. The short link still works.") : tr("Back in your links"));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
+    }
+  }
+  const pick = (id: string, on: boolean) =>
+    setPicked((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const editable = links.filter((l) => l.canEdit);
+  const chosen = links.filter((l) => picked.has(l.id));
+  const picking = selecting || picked.size > 0;
 
   const canAdd = !selected || selected.role !== "viewer";
   const editPath = (l: LinkDTO) =>
@@ -235,14 +305,23 @@ export function Dashboard() {
         </div>
         {canAdd && (
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setImportOpen(true)}
-              aria-label={tr("Import links")}
-              title={tr("Import links")}
-            >
-              <Upload /> <span className="hidden sm:inline">{tr("Import")}</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" aria-label={tr("Import or export")} title={tr("Import or export")}>
+                  <Upload /> <span className="hidden sm:inline">{tr("Import")}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="py-2.5" onClick={() => setImportOpen(true)}>
+                  <Upload /> {tr("Import links")}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="py-2.5" asChild>
+                  <a href={`/api/links/export.csv${selectedId ? `?projectId=${selectedId}` : ""}`} download>
+                    <Download /> {tr("Export links (CSV)")}
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button aria-label={tr("Create new")} title={tr("Create new")}>
@@ -288,21 +367,78 @@ export function Dashboard() {
           >
             {quickSubmitting ? <Loader2 className="animate-spin" /> : <Plus />}{tr("Shorten")}</Button>
         </form>
+        {existing && existing.destination === quickDestination && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm" role="status">
+            <span className="min-w-0 flex-1 basis-56">
+              {tr("You already have a link to this page:")}{" "}
+              <a href={existing.shortUrl} target="_blank" rel="noreferrer" className="break-all font-medium text-primary hover:underline">{existing.shortUrl}</a>
+            </span>
+            <span className="flex gap-2">
+              <CopyButton value={existing.shortUrl} label={tr("Copy")} variant="secondary" className="min-h-11" />
+              <Button variant="ghost" className="min-h-11" disabled={quickSubmitting} onClick={(e) => void quickCreate(e as unknown as FormEvent)}>{tr("Make another")}</Button>
+            </span>
+          </div>
+        )}
         {quickUrl.trim() && !quickValid && (
           <p className="px-1 text-xs text-amber-600">{tr("Enter a valid link, e.g. example.com — we’ll add https:// for you.")}</p>
         )}
       </div>}
 
-      <div className="relative">
+      <div className="flex gap-2">
+      <div className="relative min-w-0 flex-1">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
+          ref={searchBox}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={tr("Search your links…")}
           aria-label={tr("Search your links")}
-          className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 w-full rounded-lg border bg-background pl-9 pr-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
         />
       </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className={cn("h-11 shrink-0", (filter || sort) && "border-primary text-primary")} aria-label={tr("Filter and sort")} title={tr("Filter and sort")}>
+              <ListFilter />
+              <span className="hidden sm:inline">{filter ? FILTERS.find((f) => f.value === filter)!.label : sort ? tr("Most clicked") : tr("Filter")}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {FILTERS.map((f) => (
+              <DropdownMenuItem key={f.value} className="py-2.5" onClick={() => setFilter(f.value)}>
+                <Check className={filter === f.value ? "" : "invisible"} />{f.label}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="py-2.5" onClick={() => setSort("")}><Check className={sort ? "invisible" : ""} />{tr("Newest first")}</DropdownMenuItem>
+            <DropdownMenuItem className="py-2.5" onClick={() => setSort("clicks")}><Check className={sort ? "" : "invisible"} />{tr("Most clicked first")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {editable.length > 0 && (
+          <Button
+            variant="outline"
+            className="h-11 shrink-0"
+            onClick={() => {
+              setSelecting(!picking);
+              setPicked(new Set());
+            }}
+          >
+            {picking ? tr("Cancel") : tr("Select")}
+          </Button>
+        )}
+      </div>
+
+      {picking && editable.length > 0 && (
+        <label className="flex w-fit cursor-pointer items-center gap-3 px-1 text-sm">
+          <Checkbox
+            checked={chosen.length === editable.length}
+            indeterminate={chosen.length > 0 && chosen.length < editable.length}
+            onCheckedChange={(on) => setPicked(new Set(on ? editable.map((l) => l.id) : []))}
+            aria-label={tr("Select all shown")}
+          />
+          {tr("Select all shown")}
+        </label>
+      )}
 
       {activeTag && (
         <div className="flex items-center gap-2 text-sm">
@@ -324,7 +460,9 @@ export function Dashboard() {
           ))}
         </div>
       ) : links.length === 0 ? (
-        search ? (
+        filter && !search ? (
+          <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">{tr("Nothing here.")}</p>
+        ) : search ? (
           <p className="rounded-xl border border-dashed py-16 text-center text-sm text-muted-foreground">{tr("No links match “{0}”.", { 0: search })}</p>
         ) : (
           <EmptyState onCreate={canAdd ? () => navigate("/dashboard/links/new") : undefined} />
@@ -336,9 +474,17 @@ export function Dashboard() {
               key={link.id}
               className="flex items-center gap-3 rounded-lg border bg-card p-4"
             >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              {picking && link.canEdit ? (
+                <Checkbox
+                  checked={picked.has(link.id)}
+                  onCheckedChange={(on) => pick(link.id, on)}
+                  aria-label={tr("Select /{0}", { 0: link.slug })}
+                  // The tick is small, its touch area isn't.
+                  className="relative mx-[9px] after:absolute after:-inset-3 after:content-['']"
+                />
+              ) : <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                 {link.page ? <LayoutList className="size-4" /> : <Link2 className="size-4" />}
-              </div>
+              </div>}
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -363,9 +509,10 @@ export function Dashboard() {
                 </div>
                 <div className="truncate text-sm text-muted-foreground">
                   {link.page
-                    ? tr("{0} · {1} buttons", { 0: link.page.title, 1: link.page.items.length })
+                    ? tr("{0} · {1} buttons", { 0: link.page.title, 1: link.page.items.filter((i) => !i.kind).length })
                     : link.destination}
                 </div>
+                {link.note && <div className="truncate text-xs text-muted-foreground" title={link.note}>{link.note}</div>}
                 {link.tags.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
                     {link.tags.map((t) => (
@@ -397,7 +544,8 @@ export function Dashboard() {
                 value={link.shortUrl}
                 label={tr("Copy")}
                 variant="secondary"
-                className="min-h-11"
+                // On a phone the icon alone, so the address stays readable.
+                className="min-h-11 max-sm:size-11 max-sm:gap-0 max-sm:px-0 max-sm:text-[0px]"
               />
 
               {link.canEdit && <Hint label={tr("Edit")}>
@@ -437,6 +585,15 @@ export function Dashboard() {
                     {link.isActive ? <PowerOff /> : <Power />}
                     {link.isActive ? tr("Deactivate link") : tr("Activate link")}
                   </DropdownMenuItem>
+                  {!link.page && (
+                    <DropdownMenuItem onClick={() => navigate(`/dashboard/links/new?from=${link.id}`)}>
+                      <CopyPlus />{tr("Duplicate")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => void setArchived(link, !link.archived)}>
+                    {link.archived ? <ArchiveRestore /> : <Archive />}
+                    {link.archived ? tr("Take out of the archive") : tr("Archive")}
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   </>}
                   <DropdownMenuItem asChild>
@@ -472,6 +629,23 @@ export function Dashboard() {
             {loadingMore ? tr("Loading…") : tr("Load more")}
           </Button>
         </div>
+      )}
+
+      {chosen.length > 0 && (
+        <BulkBar
+          links={chosen}
+          projects={projects}
+          archivedView={filter === "archived"}
+          onClear={() => {
+            setPicked(new Set());
+            setSelecting(false);
+          }}
+          onDone={() => {
+            setSelecting(false);
+            setNonce((n) => n + 1);
+            void refreshProjects();
+          }}
+        />
       )}
 
       <BulkImportDialog

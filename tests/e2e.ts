@@ -433,10 +433,10 @@ async function newFeatures(admin: Jar) {
     sent.push({ url: r.url, headers: r.headers, body: r.method === "POST" ? await r.text() : "" });
     return new Response(null, { status: answers[new URL(r.url).hostname] ?? 500 });
   }) as typeof fetch;
-  const run = async (hour = 5) => {
+  const run = async (hour = 5, day = 1) => {
     const tasks: Promise<unknown>[] = [];
     await app.scheduled(
-      { scheduledTime: Date.UTC(2026, 0, 1, hour), cron: "" } as never,
+      { scheduledTime: Date.UTC(2026, 0, day, hour), cron: "" } as never,
       env as never,
       { waitUntil: (p: Promise<unknown>) => tasks.push(p) } as never,
     );
@@ -502,6 +502,21 @@ async function newFeatures(admin: Jar) {
     await sql`update links set health_checked_at = now() - interval '25 hours' where slug = 'gone-page'`;
     await run();
     check("recovery noticed", (await health(made.json.link.id))?.dead === false && events("link.recovered").length === 1);
+
+    console.log("\n[new] Weekly summary");
+    await req("POST", "/api/webhooks", { jar: admin, body: { url: "https://discord.com/api/webhooks/2/abc", events: ["summary.weekly"] } });
+    // 5 January 2026 is a Monday: put last week's clicks in and out of its window.
+    const [{ id: weekId }] = await sql`select id from links where slug = 'fine-page'`;
+    for (const [at, n] of [["2025-12-31", 3], ["2025-12-24", 2], ["2026-01-05T00:30:00Z", 1]] as const) {
+      await sql`insert into clicks (link_id, created_at, is_bot) select ${weekId}, ${at}::timestamptz, false from generate_series(1, ${n})`;
+    }
+    const weekly = () => sent.filter((x) => x.body.includes("Your week in clicks"));
+    await run(1, 6);
+    check("nothing on a Tuesday", weekly().length === 0);
+    await run(1, 5);
+    check("Monday: last week, and the change on the week before", weekly().length === 1 && weekly()[0].body.includes("3 clicks (+50% on the week before)") && weekly()[0].body.includes("/fine-page> · 3"), weekly()[0]?.body);
+    await run(2, 5);
+    check("once per account", weekly().length === 1);
 
     console.log("\n[new] Two-step sign-in");
     const S = "/api/account/security";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_BRAND_COLOR } from "@shared/defaults";
 import { POOL_GAME_TYPES } from "@shared/captcha";
-import { MAX_PAGE_ITEMS, WEBHOOK_EVENTS } from "@shared/types";
+import { CONTACT_ITEM, MAX_PAGE_ITEMS, MAX_RULES, WEBHOOK_EVENTS } from "@shared/types";
 import { publicFetchUrl } from "./social";
 
 const httpUrl = z
@@ -180,6 +180,9 @@ export const settingsSchema = z
     linkHealthEnabled: z.boolean().optional(),
     webhooksEnabled: z.boolean().optional(),
     maxProjectMembers: z.number().int().min(0).max(100).optional(),
+    linkPreviewEnabled: z.boolean().optional(),
+    notFoundUrl: z.union([z.literal(""), httpUrl]).optional(),
+    historyDays: z.number().int().min(0).max(3650).optional(),
     // "" removes the saved key.
     emailApiKey: z.string().trim().max(200).optional(),
     emailFrom: z.union([z.literal(""), z.email("Enter a valid email address")]).optional(),
@@ -399,6 +402,12 @@ export const domainSchema = z.object({
     ),
 });
 
+/** What visitors get on a custom domain's bare address and on unknown links. */
+export const domainRedirectsSchema = z.object({
+  rootUrl: httpUrl.nullable().optional(),
+  notFoundUrl: httpUrl.nullable().optional(),
+});
+
 export const assetUploadSchema = z.object({
   name: z.string().trim().max(60).optional(),
   dataUrl: z
@@ -466,8 +475,67 @@ const variantsField = z
   .refine((a) => new Set(a.map((v) => v.id)).size === a.length, "Variant ids must be unique")
   .refine((a) => a.reduce((n, v) => n + v.weight, 0) <= 100, "Traffic shares add up to more than 100%");
 
+// Conditional destinations. A rule without a condition would swallow everyone.
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
+const timeZone = z.string().max(64).refine((tz) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}, "Unknown time zone");
+const uniq = <T,>(a: T[]) => [...new Set(a)];
+const ruleField = z
+  .object({
+    url: httpUrl,
+    countries: z.array(countryCode).max(50).transform(uniq).optional(),
+    devices: z.array(z.enum(["ios", "android", "desktop"])).max(3).transform(uniq).optional(),
+    languages: z
+      .array(z.string().trim().toLowerCase().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/, "Use a language code like th or en"))
+      .max(20)
+      .transform(uniq)
+      .optional(),
+    query: z.object({ key: z.string().trim().min(1).max(60), value: z.string().max(200) }).optional(),
+    time: z
+      .object({
+        from: hhmm.optional(),
+        to: hhmm.optional(),
+        days: z.array(z.number().int().min(0).max(6)).max(7).transform(uniq).optional(),
+        tz: timeZone,
+      })
+      .refine((t) => t.from || t.to || t.days?.length, "Pick hours or days")
+      .refine((t) => !t.from || t.from !== t.to, "The hours can’t start and end at the same time")
+      .optional(),
+  })
+  .refine(
+    (r) => r.countries?.length || r.devices?.length || r.languages?.length || r.query || r.time,
+    "Every rule needs a condition",
+  );
+const rulesField = z.array(ruleField).max(MAX_RULES);
+const noteField = z.string().trim().max(500).nullable();
+
+export const utmTemplateSchema = z.object({
+  name: z.string().trim().min(1, "Give the template a name").max(60),
+  params: z
+    .object({
+      source: z.string().trim().max(200).optional(),
+      medium: z.string().trim().max(200).optional(),
+      campaign: z.string().trim().max(200).optional(),
+      term: z.string().trim().max(200).optional(),
+      content: z.string().trim().max(200).optional(),
+    })
+    .refine((p) => Object.values(p).some(Boolean), "Fill in at least one parameter"),
+});
+
 // AI link assistant: just needs the destination to scrape + suggest from.
 export const assistLinkSchema = z.object({ destination: httpUrl });
+
+/** Buttons may also start an email or a call. */
+const isPageUrl = (v: string) =>
+  httpUrl.safeParse(v).success ||
+  /^mailto:[^\s@?]+@[^\s@?]+\.[^\s@?]+(\?[^\s]*)?$/i.test(v) ||
+  /^tel:\+?[0-9*#().\-]{3,24}$/i.test(v);
 
 // A link page: the buttons shown at this address instead of a redirect.
 const pageField = z.object({
@@ -478,14 +546,26 @@ const pageField = z.object({
   items: z
     .array(
       z.object({
-        id: z.string().regex(/^[a-z0-9]{6,12}$/),
-        label: z.string().trim().min(1, "Every button needs a name").max(80),
-        url: httpUrl,
-      }),
+        id: z.string().regex(/^[a-z0-9]{6,12}$/).refine((v) => v !== CONTACT_ITEM, "Reserved id"),
+        label: z.string().trim().min(1, "Every button needs a name").max(300),
+        url: z.string().trim().max(2048),
+        kind: z.enum(["heading", "text"]).optional(),
+      })
+      .refine((i) => i.kind || i.label.length <= 80, "Button names can have up to 80 characters")
+      .refine((i) => (i.kind ? i.url === "" : isPageUrl(i.url)), "Every button needs a web address, email or phone number"),
     )
     .min(1, "Add at least one button")
     .max(MAX_PAGE_ITEMS)
     .refine((a) => new Set(a.map((i) => i.id)).size === a.length, "Button ids must be unique"),
+  contact: z
+    .object({
+      label: z.string().trim().min(1).max(80),
+      name: z.string().trim().min(1, "The contact card needs a name").max(80),
+      org: z.string().trim().max(80).optional(),
+      phone: z.string().trim().max(30).regex(/^[+0-9*#().\-\s]*$/, "Enter a valid phone number").optional(),
+      email: z.union([z.literal(""), z.email("Enter a valid email address")]).optional(),
+    })
+    .optional(),
 });
 
 export const createLinkSchema = z.object({
@@ -497,6 +577,10 @@ export const createLinkSchema = z.object({
   desktopUrl: deepLink.optional(),
   geoRules: geoRulesField.optional(),
   variants: variantsField.optional(),
+  rules: rulesField.optional(),
+  forwardQuery: z.boolean().optional(),
+  publicStats: z.boolean().optional(),
+  note: noteField.optional(),
   startsAt: isoDate.nullable().optional(),
   maxClicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
   fallbackUrl: deepLink.optional(),
@@ -520,6 +604,10 @@ export const updateLinkSchema = z.object({
   desktopUrl: deepLink.optional(),
   geoRules: geoRulesField.optional(),
   variants: variantsField.optional(),
+  rules: rulesField.optional(),
+  forwardQuery: z.boolean().optional(),
+  publicStats: z.boolean().optional(),
+  note: noteField.optional(),
   startsAt: isoDate.nullable().optional(),
   maxClicks: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
   fallbackUrl: deepLink.optional(),
@@ -531,6 +619,7 @@ export const updateLinkSchema = z.object({
   domainId: linkDomainId.optional(),
   tags: tagsField.optional(),
   isActive: z.boolean().optional(),
+  archived: z.boolean().optional(),
   expiresAt: isoDate.nullable().optional(),
   previewMode: previewMode.optional(),
   ogTitle: ogTitle.optional(),
@@ -539,6 +628,17 @@ export const updateLinkSchema = z.object({
   projectId: z.string().uuid().optional(),
 });
 
+// The same change to many links at once.
+export const bulkEditSchema = z
+  .object({
+    ids: z.array(z.string().uuid()).min(1).max(100),
+    action: z.enum(["pause", "activate", "archive", "restore", "delete", "tag", "untag", "move"]),
+    tag: z.string().trim().min(1).max(40).optional(),
+    projectId: z.string().uuid().optional(),
+  })
+  .refine((v) => !["tag", "untag"].includes(v.action) || v.tag, "Enter a tag")
+  .refine((v) => v.action !== "move" || v.projectId, "Pick a project");
+
 // Live availability check for the editor — slug within a chosen domain bucket.
 export const slugCheckSchema = z.object({
   slug: z.string().trim(),
@@ -546,22 +646,19 @@ export const slugCheckSchema = z.object({
   projectId: z.string().uuid().optional(),
 });
 
-// Bulk import: many links at once (capped). Each row is validated independently;
-// invalid rows are reported back rather than failing the whole batch.
+// Bulk import: many links at once. The handler checks each row on its own, so a
+// broken line in a file is reported instead of sinking the other 499.
+export const importRowSchema = z.object({
+  destination: httpUrl,
+  slug: slugField.optional(),
+  domainId: linkDomainId.optional(),
+  tags: tagsField.optional(),
+  note: noteField.optional(),
+});
 export const bulkImportSchema = z.object({
-  rows: z
-    .array(
-      z.object({
-        destination: httpUrl,
-        slug: slugField.optional(),
-        domainId: linkDomainId.optional(),
-        tags: tagsField.optional(),
-      }),
-    )
-    .min(1)
-    .max(500),
+  rows: z.array(z.unknown()).min(1).max(500),
   // The whole batch lands in this project (the dashboard's selected one);
-  // resolveProjectId validates ownership and falls back to the default.
+  // resolveWorkspace checks access and falls back to the default.
   projectId: z.string().uuid().optional(),
 });
 

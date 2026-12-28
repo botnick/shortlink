@@ -18,6 +18,16 @@ interface DomainScope {
    *  failed (KV miss/blip + DB error); the caller must fail closed (404)
    *  instead of serving the host from the unrelated default bucket. */
   unresolved?: boolean;
+  /** Where this domain sends its bare address and its unknown links. */
+  rootUrl?: string;
+  notFoundUrl?: string;
+}
+
+/** What the redirect path needs to know about a custom domain. */
+interface HostEntry {
+  id: string;
+  root?: string;
+  nf?: string;
 }
 
 // Distinguishes a hard lookup failure (DB error) from a definitive "no such
@@ -45,13 +55,15 @@ export function buildShortUrl(
   return `${base}/${slug}`;
 }
 
+// "dhost:" held a bare id before domains had redirects of their own.
+const hostKey = (host: string) => `dhost2:${host.toLowerCase()}`;
 const DOMAIN_TTL = 300; // 5 min — domains change rarely; staleness is harmless
 
 // In-isolate memo of host→domainId so a warm isolate serving repeated hits to
 // the same custom host pays ZERO KV reads for scope resolution (a custom-domain
 // redirect drops from 2 KV reads to 1). Tiny TTL keeps domain changes near-live;
 // bounded so it can't grow without limit.
-const hostMemo = new Map<string, { id: string | null; until: number }>();
+const hostMemo = new Map<string, { entry: HostEntry | null; until: number }>();
 const HOST_MEMO_MS = 30_000;
 
 /**
@@ -67,36 +79,38 @@ export async function resolveScope(
   if (!host || host === fallback.toLowerCase()) {
     return { domainId: null, host: fallback };
   }
-  const domainId = await resolveDomainId(c, host);
-  if (domainId === LOOKUP_FAILED) {
+  const entry = await resolveHost(c, host);
+  if (entry === LOOKUP_FAILED) {
     // Custom host whose domain lookup failed (KV miss + DB error). Fail CLOSED:
     // do NOT fall back to the default bucket, or `custom.example/abc` could
     // serve the unrelated default-host `/abc`.
     return { domainId: null, host, unresolved: true };
   }
-  return domainId ? { domainId, host } : { domainId: null, host: fallback };
+  return entry
+    ? { domainId: entry.id, host, rootUrl: entry.root, notFoundUrl: entry.nf }
+    : { domainId: null, host: fallback };
 }
 
-/** Resolve a custom-domain id from a hostname (in-isolate memo → KV → DB). Every
+/** Resolve a custom domain from a hostname (in-isolate memo → KV → DB). Every
  *  layer degrades to the next on failure, and a total failure falls back to the
  *  default bucket (null) so the redirect still resolves a default-host link
  *  rather than 500ing when KV or the DB is unavailable. */
-async function resolveDomainId(
+async function resolveHost(
   c: AppContext,
   host: string,
-): Promise<string | null | typeof LOOKUP_FAILED> {
+): Promise<HostEntry | null | typeof LOOKUP_FAILED> {
   const now = Date.now();
   const memo = hostMemo.get(host);
-  if (memo && memo.until > now) return memo.id;
+  if (memo && memo.until > now) return memo.entry;
 
   const kv = c.env.LINKS_KV;
-  const cacheKey = `dhost:${host}`;
+  const cacheKey = hostKey(host);
   try {
-    const hit = await kv.get(cacheKey);
+    const hit = await kv.get<HostEntry | 0>(cacheKey, "json");
     if (hit !== null) {
-      const id = hit === "" ? null : hit;
-      remember(host, id, now);
-      return id;
+      const entry = hit === 0 ? null : hit;
+      remember(host, entry, now);
+      return entry;
     }
   } catch {
     // KV unavailable / over read quota → resolve from the DB instead.
@@ -107,16 +121,19 @@ async function resolveDomainId(
     try {
       const { domains } = schema;
       const rows = await db
-        .select({ id: domains.id })
+        .select({ id: domains.id, root: domains.rootUrl, nf: domains.notFoundUrl })
         .from(domains)
         .where(eq(domains.hostname, host))
         .limit(1);
-      const id = rows[0]?.id ?? null;
+      const d = rows[0];
+      const entry: HostEntry | null = d
+        ? { id: d.id, ...(d.root ? { root: d.root } : {}), ...(d.nf ? { nf: d.nf } : {}) }
+        : null;
       c.executionCtx.waitUntil(
-        kv.put(cacheKey, id ?? "", { expirationTtl: DOMAIN_TTL }).catch(() => {}),
+        kv.put(cacheKey, JSON.stringify(entry ?? 0), { expirationTtl: DOMAIN_TTL }).catch(() => {}),
       );
-      remember(host, id, now);
-      return id;
+      remember(host, entry, now);
+      return entry;
     } finally {
       c.executionCtx.waitUntil(close());
     }
@@ -129,9 +146,9 @@ async function resolveDomainId(
   }
 }
 
-function remember(host: string, id: string | null, now: number): void {
+function remember(host: string, entry: HostEntry | null, now: number): void {
   if (hostMemo.size > 500) hostMemo.clear(); // bound the per-isolate memo
-  hostMemo.set(host, { id, until: now + HOST_MEMO_MS });
+  hostMemo.set(host, { entry, until: now + HOST_MEMO_MS });
 }
 
 /** Drop the host→domain cache entry (call when a domain is added/removed). */
@@ -139,7 +156,8 @@ export async function invalidateDomainHost(
   kv: KVNamespace,
   hostname: string,
 ): Promise<void> {
-  await kv.delete(`dhost:${hostname.toLowerCase()}`);
+  hostMemo.delete(hostname.toLowerCase());
+  await kv.delete(hostKey(hostname));
 }
 
 /** WHERE filter selecting one domain bucket (null = the default host). */

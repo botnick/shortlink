@@ -8,7 +8,6 @@ import {
   desc,
   eq,
   gte,
-  inArray,
   isNotNull,
   isNull,
   lt,
@@ -19,8 +18,8 @@ import type { AppEnv } from "../env";
 import { readDeceptionCounts } from "../lib/captcha/escalation";
 import { buildShortUrl, invalidateDomainHost } from "../lib/domainScope";
 import { softDeleteUser } from "../lib/accountLifecycle";
-import { purgeLinkCache, refreshLinkCache } from "../lib/linkCache";
-import { dayBucket, searchCondition } from "../lib/query";
+import { purgeLinkCache, purgeLinkCaches, refreshLinkCache } from "../lib/linkCache";
+import { idIn, dayBucket, searchCondition } from "../lib/query";
 import { hashPassword, pbkdf2Iterations } from "../lib/password";
 import { computeGlobalStats, parseRange, rangeStart } from "./stats";
 import { toCsv } from "../lib/csv";
@@ -74,6 +73,9 @@ import {
   emailDailyLimitFrom,
   emailFromFrom,
   maxProjectMembersFrom,
+  linkPreviewEnabledFrom,
+  notFoundUrlFrom,
+  historyDaysFrom,
   extraReservedFrom,
   getAllSettings,
   indexableFrom,
@@ -177,6 +179,9 @@ function toSettingsDTO(map: Record<string, unknown>): SettingsDTO {
     linkHealthEnabled: linkHealthEnabledFrom(map),
     webhooksEnabled: webhooksEnabledFrom(map),
     maxProjectMembers: maxProjectMembersFrom(map),
+    linkPreviewEnabled: linkPreviewEnabledFrom(map),
+    notFoundUrl: notFoundUrlFrom(map),
+    historyDays: historyDaysFrom(map),
     emailFrom: emailFromFrom(map),
     emailKeySet: Boolean(map[SETTING_KEYS.emailApiKey]),
     emailDailyLimit: emailDailyLimitFrom(map),
@@ -439,6 +444,7 @@ admin.patch("/settings", zValidator("json", settingsSchema), async (c) => {
   for (const k of [
     "linkHealthEnabled", "webhooksEnabled", "maxWebhooksPerUser",
     "maxProjectMembers", "emailFrom", "emailDailyLimit",
+    "linkPreviewEnabled", "notFoundUrl", "historyDays",
   ] as const) {
     if (input[k] !== undefined) await setSetting(db, schema, SETTING_KEYS[k], input[k]);
   }
@@ -838,14 +844,14 @@ admin.post("/links/bulk", zValidator("json", bulkLinksSchema), async (c) => {
         ogImage: links.ogImage,
       })
       .from(links)
-      .where(inArray(links.id, ids));
+      .where(idIn(c.var.dialect, links.id, ids));
     // Purge every cache entry point (live back-half + retired aliases) BEFORE the
     // delete. purgeLinkCache reads link_aliases, which the delete cascades away —
     // so running it afterwards (as this did) leaves the retired-alias keys in KV
     // and deleted links keep redirecting via them until the TTL lapses. This
     // mirrors the single-link DELETE and the documented invariant.
-    await Promise.all(targets.map((r) => purgeLinkCache(c.env, db, c.var.schema, r)));
-    await db.delete(links).where(inArray(links.id, ids));
+    await purgeLinkCaches(c.env, db, c.var.schema, c.var.dialect, targets);
+    await db.delete(links).where(idIn(c.var.dialect, links.id, ids));
     c.executionCtx.waitUntil(
       Promise.all(
         targets
@@ -860,7 +866,7 @@ admin.post("/links/bulk", zValidator("json", bulkLinksSchema), async (c) => {
   const rows = await db
     .update(links)
     .set({ isActive, updatedAt: new Date() })
-    .where(inArray(links.id, ids))
+    .where(idIn(c.var.dialect, links.id, ids))
     .returning();
   c.executionCtx.waitUntil(
     Promise.all(

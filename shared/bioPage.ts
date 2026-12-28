@@ -3,7 +3,7 @@
  * HTML with no script, so it costs the Worker a string and the phone nothing.
  * Pure, because the editor shows its live preview with this same function.
  */
-import type { LinkPage } from "./types";
+import { CONTACT_ITEM, type LinkPage, type PageContact } from "./types";
 
 export interface BioPageOptions {
   /** Absolute URL of the page, for social cards. "" in the editor preview. */
@@ -52,8 +52,19 @@ export function bioPageHtml(p: LinkPage, o: BioPageOptions): string {
     ? `<img src="${esc(o.image)}" alt="" width="96" height="96">`
     : `<div class="ph" aria-hidden="true">${esc([...p.title.trim()][0]?.toUpperCase() ?? "")}</div>`;
   const items = p.items
-    .map((i) => `<li><a href="${esc(o.href(i.id, i.url))}" rel="noopener">${esc(i.label)}</a></li>`)
+    .map((i) =>
+      i.kind === "heading"
+        ? `<li><h2>${esc(i.label)}</h2></li>`
+        : i.kind === "text"
+          ? `<li><p class="txt">${esc(i.label)}</p></li>`
+          : // Phones open mail and calls straight from the page; a redirect to
+            // them is unreliable, so those taps aren't counted.
+            `<li><a href="${esc(/^(mailto|tel):/i.test(i.url) ? i.url : o.href(i.id, i.url))}" rel="noopener">${esc(i.label)}</a></li>`,
+    )
     .join("");
+  const contact = p.contact
+    ? `<p class="save"><a href="${esc(o.href(CONTACT_ITEM, ""))}" rel="noopener">${esc(p.contact.label)}</a></p>`
+    : "";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${o.indexable === false ? '<meta name="robots" content="noindex">' : ""}<title>${title}</title>${card}<style>
 ${vars}
 *{box-sizing:border-box}
@@ -66,9 +77,31 @@ h1{margin:0;font-size:24px;line-height:1.3;font-weight:600;overflow-wrap:anywher
 ul{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:12px}
 a{display:flex;align-items:center;justify-content:center;min-height:56px;padding:12px 20px;border-radius:14px;background:${color};color:${readableOn(color)};font-weight:600;text-decoration:none;overflow-wrap:anywhere;transition:transform .12s ease-out}
 li a{word-break:break-word}
+h2{margin:16px 0 0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.txt{margin:0 auto;max-width:48ch;color:var(--mut);white-space:pre-line;overflow-wrap:anywhere}
+.save{margin:12px 0 0}
+.save a{background:none;color:var(--fg);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--fg) 28%,transparent)}
 a:active{transform:scale(.98)}
 a:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
 footer{margin-top:40px;font-size:13px;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){a{transition:none}}
-</style></head><body><main>${avatar}<h1>${title}</h1>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}<ul>${items}</ul></main><footer>${esc(o.appName)}</footer></body></html>`;
+</style></head><body><main>${avatar}<h1>${title}</h1>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}<ul>${items}</ul>${contact}</main><footer>${esc(o.appName)}</footer></body></html>`;
+}
+
+/** vCard 3.0, which iPhone and Android both open in their contacts app. */
+export function contactCard(c: PageContact): string {
+  const v = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/[,;]/g, (m) => `\\${m}`);
+  return [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    `N:;${v(c.name)};;;`,
+    `FN:${v(c.name)}`,
+    c.org && `ORG:${v(c.org)}`,
+    c.phone && `TEL;TYPE=CELL:${v(c.phone)}`,
+    c.email && `EMAIL:${v(c.email)}`,
+    "END:VCARD",
+  ]
+    .filter(Boolean)
+    .join("\r\n")
+    .concat("\r\n");
 }

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shortlink</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <form id="setup" hidden>
+      <h1 data-t="connect"></h1>
+      <label><span data-t="server"></span><input id="server" type="url" required placeholder="https://go.yoursite.com" /></label>
+      <label><span data-t="key"></span><input id="key" type="password" required placeholder="sk_…" autocomplete="off" /></label>
+      <button data-t="save"></button>
+    </form>
+    <form id="make" hidden>
+      <p id="page"></p>
+      <label><span data-t="ending"></span><input id="slug" pattern="[A-Za-z0-9_\-]{3,32}" autocomplete="off" spellcheck="false" /></label>
+      <button data-t="shorten"></button>
+      <button type="button" id="settings" class="quiet" data-t="settings"></button>
+    </form>
+    <section id="done" hidden>
+      <a id="short" target="_blank" rel="noreferrer"></a>
+      <p id="copied" data-t="copied"></p>
+      <button type="button" id="copy" data-t="copy"></button>
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <script src="popup.js"></script>
+  </body>
+</html>

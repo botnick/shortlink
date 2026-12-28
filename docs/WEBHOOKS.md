@@ -13,6 +13,7 @@ else gets JSON.
 | `link.limit_reached` | The last click of a link's click limit was used |
 | `link.dead` | The destination failed two checks in a row (needs the admin's *Dead-link check*) |
 | `link.recovered` | A dead destination answers again |
+| `summary.weekly` | Every Monday: last week's clicks, the week before, and the five busiest links |
 
 ```json
 {
@@ -33,6 +34,23 @@ else gets JSON.
 
 `source` is `qr` or `link`. `variant` is the A/B destination the visitor got: `main`, the id of one of
 the link's variants, or `null` when nothing was split.
+
+A weekly summary covers Monday to Sunday in UTC and goes out during Monday, from 01:00 UTC:
+
+```json
+{
+  "type": "summary.weekly",
+  "timestamp": "2027-01-04T01:00:02.000Z",
+  "data": {
+    "from": "2026-12-28T00:00:00.000Z",
+    "to": "2027-01-04T00:00:00.000Z",
+    "clicks": 1240,
+    "previousClicks": 980,
+    "linksClicked": 37,
+    "topLinks": [{ "shortUrl": "https://go.yoursite.com/shortlink", "clicks": 410 }]
+  }
+}
+```
 
 ## Check the signature
 
@@ -63,4 +81,6 @@ again, so you can use it to ignore repeats.
   retried.
 - An address is switched off after 20 failures in a row, or at once if it answers `410 Gone`. Turn it
   back on in the app.
+- Changing many links at once from the dashboard sends no events, because the free plan allows 50
+  outgoing requests per run.
 - Only public `https://` addresses are accepted.

@@ -6,7 +6,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { GeoRule, LinkPage, LinkVariant, ProjectRole } from "@shared/types";
+import type { GeoRule, LinkPage, LinkRule, LinkVariant, ProjectRole, UtmTemplateDTO } from "@shared/types";
 
 // Coalesce a NULL domain (the default short host) to '' so it participates in
 // the per-domain unique slug index — SQLite treats NULLs as distinct otherwise.
@@ -100,6 +100,17 @@ export const links = sqliteTable(
     // Optional A/B split ([{ id, url, weight }]). `destination` keeps the
     // remaining share; ids are stable so stats survive a reorder.
     variants: text({ mode: "json" }).$type<LinkVariant[]>(),
+    // Conditional destinations (language, time, query…); the first match wins,
+    // ahead of country and device routing.
+    rules: text({ mode: "json" }).$type<LinkRule[]>(),
+    // Pass the short link's query parameters on to the destination.
+    forwardQuery: integer({ mode: "boolean" }).notNull().default(false),
+    // Totals visible to anyone at `<short link>+`.
+    publicStats: integer({ mode: "boolean" }).notNull().default(false),
+    // Private note for whoever manages the link.
+    note: text(),
+    // Hidden from the list, still redirecting.
+    archivedAt: integer({ mode: "timestamp" }),
     // A link page (many buttons on one address) instead of a redirect.
     page: text({ mode: "json" }).$type<LinkPage>(),
     // Opens at this time; before it, visitors get the "not open yet" page.
@@ -407,6 +418,9 @@ export const domains = sqliteTable(
     verifiedAt: integer({ mode: "timestamp" }),
     cfHostnameId: text(),
     cfRecords: text({ mode: "json" }),
+    // Where the bare domain goes, and where unknown addresses on it go.
+    rootUrl: text(),
+    notFoundUrl: text(),
     createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
   },
   (t) => [
@@ -460,4 +474,37 @@ export const passwordResets = sqliteTable(
     expiresAt: integer({ mode: "timestamp" }).notNull(),
   },
   (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
+// Who changed what on a link. Pruned by the daily cron (setting `historyDays`).
+export const linkEvents = sqliteTable(
+  "link_events",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    linkId: text().notNull().references(() => links.id, { onDelete: "cascade" }),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    action: text().notNull(),
+    fields: text({ mode: "json" }).$type<string[]>().notNull(),
+    // Old and new destination, when that changed.
+    fromUrl: text(),
+    toUrl: text(),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [
+    index("link_events_link_idx").on(t.linkId, t.createdAt),
+    index("link_events_created_idx").on(t.createdAt),
+  ],
+);
+
+// Saved sets of UTM parameters.
+export const utmTemplates = sqliteTable(
+  "utm_templates",
+  {
+    id: text().primaryKey().$defaultFn(uuid),
+    userId: text().notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    params: text({ mode: "json" }).$type<UtmTemplateDTO["params"]>().notNull(),
+    createdAt: integer({ mode: "timestamp" }).notNull().$defaultFn(now),
+  },
+  (t) => [index("utm_templates_user_idx").on(t.userId, t.createdAt)],
 );

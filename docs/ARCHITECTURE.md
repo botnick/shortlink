@@ -63,7 +63,7 @@ This is the path that scales with traffic, so it's the most carefully tuned.
 GET go.yoursite.com/promo
   │
   ├─ resolveScope(host)         which domain bucket? (default host vs a custom domain)
-  │     └─ in-isolate memo → KV dhost:<host> → DB         (default host = 0 KV reads)
+  │     └─ in-isolate memo → KV dhost2:<host> → DB         (default host = 0 KV reads)
   ├─ KV  link:<domainId|_>:<slug>     ◀── ONE KV read on a warm cache (the hot read)
   │     └─ on miss: findLinkRow(DB) — live back-half, then retired alias — and warm the cache
   ├─ open yet? expired? clicks left?  → notice page or the link's fallback
@@ -116,8 +116,16 @@ Thai visitors download, and the Worker does no translation work. Text the server
 **Installed app.** `/manifest.webmanifest` is built from the branding settings. `public/sw.js` keeps the hashed
 `/assets/*` files on the phone and shows a notice when the dashboard is opened offline. It never touches short links.
 
-**Hourly cron.** Dead-link checks and webhook retries run every hour; cleanup jobs run in the 03:00 UTC
+**Hourly cron.** Dead-link checks and webhook retries run every hour, and on Mondays the weekly summary
+takes ten accounts an hour; cleanup jobs run in the 03:00 UTC
 one. Together they stay below the free plan's 50 outgoing requests per run.
+
+**Smart rules.** `worker/lib/rules.ts` tests language, time, query, device and country on the cached
+payload, before country and device routing. It is synchronous and adds no lookup; a link without rules
+skips it.
+
+**`<short link>+`.** Shows where a link goes, and its totals when the owner allows it. Those totals come
+from four queries kept in the edge cache for five minutes, so a popular page costs the database nothing.
 
 ## Per-domain back-halves
 
@@ -152,6 +160,12 @@ the admin-set **`clicksRetentionDays`** window (0 = keep forever). All-time per-
 **not** lost — they live in the denormalized `links.click_count`; only the old per-click detail
 (timeline, breakdowns) is trimmed. The delete is batched and uses a bounded `id IN (SELECT … LIMIT n)`
 subquery so it works on both dialects and stays under D1's bound-parameter limit.
+
+### Work on many links
+
+Import and bulk edits pass their rows as one JSON parameter (`json_each` / `jsonb_array_elements`)
+instead of a query per link: D1 takes at most 100 parameters per query and, on the free plan, 1,000
+queries per request. Importing 500 links takes about ten queries.
 
 ### Analytics & export
 

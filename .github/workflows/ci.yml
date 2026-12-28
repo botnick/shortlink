@@ -18,3 +18,9 @@ jobs:
       - run: npm run cf-typegen
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run openapi -- --check
+      - run: npm run test:i18n
+      - run: npm run test:import
+      - run: npm run test:routing
+      - run: npm run test:captcha
+      - run: npm run test:password

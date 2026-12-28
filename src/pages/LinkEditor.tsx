@@ -75,6 +75,10 @@ export function LinkEditor() {
     setPassword,
     isActive,
     setIsActive,
+    note,
+    setNote,
+    publicStats,
+    setPublicStats,
     submitting,
     handleSubmit,
   } = f;
@@ -334,6 +338,19 @@ export function LinkEditor() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="note">{tr("Note")}{" "}<span className="font-normal text-muted-foreground">{tr("(optional)")}</span></Label>
+              <textarea
+                id="note"
+                rows={2}
+                maxLength={500}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={tr("What this link is for. Visitors never see it.")}
+                className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
               <label className="flex cursor-pointer items-center justify-between rounded-lg border p-3">
                 <span className="flex items-center gap-2.5">
                   <Lock className="size-4 text-muted-foreground" />
@@ -358,6 +375,14 @@ export function LinkEditor() {
                 />
               )}
             </div>
+
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3">
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{tr("Public totals")}</span>
+                <span className="block text-xs text-muted-foreground">{tr("Anyone can see the clicks by adding + to the short link.")}</span>
+              </span>
+              <Switch checked={publicStats} onCheckedChange={setPublicStats} />
+            </label>
 
             {isEdit && (
               <label className="flex cursor-pointer items-center justify-between rounded-lg border p-3">
