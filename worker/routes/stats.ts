@@ -21,6 +21,10 @@ type Range = "24h" | "7d" | "30d" | "90d" | "all";
 const RANGES: Range[] = ["24h", "7d", "30d", "90d", "all"];
 const DAY_MS = 86_400_000;
 
+// Buttons removed from a page keep their old taps, so allow a few extra rows.
+const TAP_ROWS = 50;
+const notTap = (source: AnyPgColumn) => sql`coalesce(${source}, '') <> 'tap'`;
+
 export function parseRange(value: string | undefined): Range {
   return RANGES.includes(value as Range) ? (value as Range) : "7d";
 }
@@ -75,7 +79,10 @@ export async function computeStats(
   const start = rangeStart(range);
   // Analytics count humans only — bot rows are kept but filtered out here.
   // "is not true" also covers legacy rows where is_bot is null.
-  const human = sql`${clicks.isBot} is not true`;
+  const people = sql`${clicks.isBot} is not true`;
+  // Button taps on a link page are listed on their own: the visit that led to
+  // them is already counted.
+  const human = and(people, notTap(clicks.source)) as SQL;
   const link = and(eq(clicks.linkId, linkId), human) as SQL;
   const base: SQL = start ? (and(link, gte(clicks.createdAt, start)) as SQL) : link;
   const botCond = and(
@@ -119,6 +126,7 @@ export async function computeStats(
     botClicks,
     qrScans,
     variants,
+    taps,
   ] = await Promise.all([
     db
       .select({ total: count(), unique: countDistinct(clicks.ipHash) })
@@ -167,6 +175,18 @@ export async function computeStats(
       .where(and(base, eq(clicks.source, "qr")))
       .then((r) => Number(r[0]?.v ?? 0)),
     topList(db, clicks, base, clicks.variant),
+    topList(
+      db,
+      clicks,
+      and(
+        eq(clicks.linkId, linkId),
+        people,
+        eq(clicks.source, "tap"),
+        ...(start ? [gte(clicks.createdAt, start)] : []),
+      ) as SQL,
+      clicks.variant,
+      TAP_ROWS,
+    ),
   ]);
 
   const b = best[0];
@@ -181,6 +201,7 @@ export async function computeStats(
     bestDay: b ? { day: b.day, count: Number(b.value) } : null,
     qrScans,
     variants,
+    taps,
     directClicks: directRows,
     referrerClicks: referrerRows,
     botClicks,
@@ -208,7 +229,7 @@ export async function computeGlobalStats(
   if (useRollups) return computeGlobalStatsFromRollups(db, schema, range);
   const { clicks, links, users } = schema;
   const start = rangeStart(range);
-  const human = sql`${clicks.isBot} is not true`;
+  const human = and(sql`${clicks.isBot} is not true`, notTap(clicks.source)) as SQL;
   const base: SQL = start ? (and(gte(clicks.createdAt, start), human) as SQL) : human;
   const { expr: dayExpr, granularity } = timeBucket(dialect, sql`${clicks.createdAt}`, range);
 
@@ -280,6 +301,7 @@ async function topListRollup(
   table: DbSchema["clickRollups"],
   base: SQL,
   col: AnyPgColumn,
+  limit = 12,
 ): Promise<NameCount[]> {
   const total = sql<number>`sum(${table.count})`;
   const rows = await db
@@ -288,7 +310,7 @@ async function topListRollup(
     .where(and(base, ne(col, "")))
     .groupBy(col)
     .orderBy(desc(total))
-    .limit(12);
+    .limit(limit);
   return rows.map((r) => ({ name: (r.name as string | null) || "Unknown", count: Number(r.value) }));
 }
 
@@ -302,7 +324,7 @@ async function computeStatsFromRollups(
   const r = schema.clickRollups;
   const total = sql<number>`coalesce(sum(${r.count}), 0)`;
   const sb = startBucket(range);
-  const link = and(eq(r.linkId, linkId), eq(r.isBot, false)) as SQL;
+  const link = and(eq(r.linkId, linkId), eq(r.isBot, false), ne(r.source, "tap")) as SQL;
   const base: SQL = sb !== null ? (and(link, gte(r.bucket, sb)) as SQL) : link;
   const botCond = and(
     eq(r.linkId, linkId),
@@ -341,6 +363,7 @@ async function computeStatsFromRollups(
     bot,
     qrScans,
     variants,
+    taps,
   ] = await Promise.all([
     db.select({ total }).from(r).where(base),
     db.select({ day: seriesExpr, value: total }).from(r).where(base).groupBy(seriesExpr).orderBy(seriesExpr),
@@ -359,6 +382,18 @@ async function computeStatsFromRollups(
     db.select({ v: total }).from(r).where(botCond).then((x) => Number(x[0]?.v ?? 0)),
     db.select({ v: total }).from(r).where(and(base, eq(r.source, "qr"))).then((x) => Number(x[0]?.v ?? 0)),
     topListRollup(db, r, base, r.variant),
+    topListRollup(
+      db,
+      r,
+      and(
+        eq(r.linkId, linkId),
+        eq(r.isBot, false),
+        eq(r.source, "tap"),
+        ...(sb !== null ? [gte(r.bucket, sb)] : []),
+      ) as SQL,
+      r.variant,
+      TAP_ROWS,
+    ),
   ]);
 
   const b = best[0];
@@ -373,6 +408,7 @@ async function computeStatsFromRollups(
     bestDay: b ? { day: b.day as string, count: Number(b.value) } : null,
     qrScans,
     variants,
+    taps,
     directClicks: direct,
     referrerClicks: referred,
     botClicks: bot,
@@ -395,7 +431,7 @@ async function computeGlobalStatsFromRollups(
   const total = sql<number>`coalesce(sum(${r.count}), 0)`;
   const sb = startBucket(range);
   const base: SQL =
-    sb !== null ? (and(eq(r.isBot, false), gte(r.bucket, sb)) as SQL) : (eq(r.isBot, false) as SQL);
+    and(eq(r.isBot, false), ne(r.source, "tap"), ...(sb !== null ? [gte(r.bucket, sb)] : [])) as SQL;
   const tsCol = sql`${r.bucket} * 3600`;
   const { expr: dayExpr, granularity } = timeBucket("sqlite", tsCol, range);
 

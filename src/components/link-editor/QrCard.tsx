@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useConfig } from "@/lib/config";
 import { composeFrame, makeDefault, renderQrSvg, svgDataUrl, type QrCfg } from "@/lib/qr";
 import { qrTarget } from "@shared/types";
+import { tr } from "@/i18n";
 import { CopyRow } from "./CopyRow";
 
 /** QR block in the preview rail: a live QR plus its public /qr/<slug> share page.
@@ -52,10 +53,10 @@ export function QrCard({
 
   return (
     <section className="space-y-3 rounded-2xl border bg-card p-4">
-      <span className="text-xs font-medium text-muted-foreground">QR code</span>
+      <span className="text-xs font-medium text-muted-foreground">{tr("QR code")}</span>
       <div className="mx-auto size-32">
         {svg ? (
-          <img src={svgDataUrl(svg)} alt="QR code" className="size-full" />
+          <img src={svgDataUrl(svg)} alt={tr("QR code")} className="size-full" />
         ) : (
           <div className="flex size-full items-center justify-center rounded-lg border">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -64,17 +65,16 @@ export function QrCard({
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" variant="outline" size="sm" asChild>
-          <a href={qrUrl} target="_blank" rel="noreferrer">
-            Open <ExternalLink className="size-3.5" />
+          <a href={qrUrl} target="_blank" rel="noreferrer">{tr("Open")}{" "}<ExternalLink className="size-3.5" />
           </a>
         </Button>
         <Button type="button" variant="outline" size="sm" asChild>
-          <RouterLink to={`/links/${linkId}/qr`}>Customize</RouterLink>
+          <RouterLink to={`/links/${linkId}/qr`}>{tr("Customize")}</RouterLink>
         </Button>
       </div>
       <div className="space-y-1.5 border-t pt-3">
-        <span className="text-[11px] text-muted-foreground">Direct image link (SVG)</span>
-        <CopyRow value={`${origin}/qr/${slug}.svg`} label="Copy direct QR image link" />
+        <span className="text-[11px] text-muted-foreground">{tr("Direct image link (SVG)")}</span>
+        <CopyRow value={`${origin}/qr/${slug}.svg`} label={tr("Copy direct QR image link")} />
       </div>
     </section>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { MotionTapPayload, ScenePoint } from "@shared/captcha";
 import { SCENE_H, SCENE_W, TAP_SLOP } from "@shared/captcha";
 import { useGameSurface, distance } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 const FPS = 14;
@@ -84,7 +85,7 @@ export function MotionTapGame({ game, rec, disabled, onAnswer }: GameProps) {
         // A tap needs no drag, so a swipe that starts here still scrolls the page.
         className="absolute inset-0 size-full touch-manipulation select-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
         role="application"
-        aria-label={`Tap the circle that moves the other way, ${scenes} times. With a keyboard, use the arrow keys and press Enter.`}
+        aria-label={tr("Tap the circle that moves the other way, {0} times. With a keyboard, use the arrow keys and press Enter.", { 0: scenes })}
         tabIndex={disabled ? -1 : 0}
         style={{ cursor: disabled ? "default" : "pointer", WebkitTapHighlightColor: "transparent" }}
         onPointerDown={(e) => {
@@ -127,8 +128,7 @@ export function MotionTapGame({ game, rec, disabled, onAnswer }: GameProps) {
         ))}
       </div>
       <span className="sr-only" aria-live="polite">
-        {taps.length} of {scenes} done
-      </span>
+        {tr("{0} of {1} done", { 0: taps.length, 1: scenes })}</span>
     </div>
   );
 }

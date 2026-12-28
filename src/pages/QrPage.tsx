@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { LinkDTO, ProjectDTO, ProjectListDTO } from "@shared/types";
 import { qrTarget } from "@shared/types";
 import { Button } from "@/components/ui/button";
+import { tr } from "@/i18n";
 import { QrStudio } from "@/components/QrStudio";
 
 export function QrPage() {
@@ -44,9 +45,9 @@ export function QrPage() {
   if (notFound) {
     return (
       <div className="py-16 text-center">
-        <p className="text-muted-foreground">Link not found.</p>
+        <p className="text-muted-foreground">{tr("Link not found.")}</p>
         <Button asChild variant="outline" className="mt-4">
-          <RouterLink to="/dashboard">Back to dashboard</RouterLink>
+          <RouterLink to="/dashboard">{tr("Back to dashboard")}</RouterLink>
         </Button>
       </div>
     );
@@ -57,7 +58,7 @@ export function QrPage() {
       <BackLink to={link ? `/links/${link.id}` : "/dashboard"} />
 
       <div>
-        <h1 className="display text-2xl sm:text-3xl">QR code</h1>
+        <h1 className="display text-2xl sm:text-3xl">{tr("QR code")}</h1>
         {link && (
           <p className="mt-1 text-sm text-muted-foreground">
             {link.shortUrl}

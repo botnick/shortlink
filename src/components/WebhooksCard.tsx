@@ -12,23 +12,24 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { tr } from "@/i18n";
 import { Switch } from "@/components/ui/switch";
 
 const EVENT_LABEL: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
-  "link.created": "Link created",
-  "link.updated": "Link edited",
-  "link.deleted": "Link deleted",
-  "link.clicked": "Every click",
-  "link.limit_reached": "Click limit reached",
-  "link.dead": "Destination stopped responding",
-  "link.recovered": "Destination is back",
+  "link.created": tr("Link created"),
+  "link.updated": tr("Link edited"),
+  "link.deleted": tr("Link deleted"),
+  "link.clicked": tr("Every click"),
+  "link.limit_reached": tr("Click limit reached"),
+  "link.dead": tr("Destination stopped responding"),
+  "link.recovered": tr("Destination is back"),
 };
 const DEFAULT_EVENTS = ["link.limit_reached", "link.dead", "link.recovered"];
 const say = (e: unknown, fallback: string) => toast.error(e instanceof ApiError ? e.message : fallback);
 
 function state(w: WebhookDTO): string {
-  if (!w.isActive) return w.failCount > 0 ? "Turned off after repeated failures" : "Paused";
-  if (w.failCount > 0) return w.lastStatus ? `Last delivery failed (HTTP ${w.lastStatus})` : "Last delivery got no answer";
+  if (!w.isActive) return w.failCount > 0 ? tr("Turned off after repeated failures") : tr("Paused");
+  if (w.failCount > 0) return w.lastStatus ? tr("Last delivery failed (HTTP {0})", { 0: w.lastStatus }) : tr("Last delivery got no answer");
   return `${w.events.length} event${w.events.length === 1 ? "" : "s"}`;
 }
 
@@ -50,7 +51,7 @@ export function WebhooksCard() {
         setList(r.webhooks);
         setEnabled(r.enabled);
       })
-      .catch(() => toast.error("Couldn't load webhooks"));
+      .catch(() => toast.error(tr("Couldn't load webhooks")));
   useEffect(() => void load(), []);
 
   async function create(e: FormEvent) {
@@ -61,7 +62,7 @@ export function WebhooksCard() {
       setSecret(r.secret);
       void load();
     } catch (err) {
-      say(err, "Couldn't add the webhook");
+      say(err, tr("Couldn't add the webhook"));
     } finally {
       setBusy("");
     }
@@ -76,10 +77,10 @@ export function WebhooksCard() {
     setBusy(w.id);
     try {
       const r = await api.post<{ ok: boolean; status: number }>(`/webhooks/${w.id}/test`);
-      if (r.ok) toast.success("Test delivered");
-      else toast.error(r.status ? `The endpoint answered HTTP ${r.status}` : "The endpoint didn’t answer");
+      if (r.ok) toast.success(tr("Test delivered"));
+      else toast.error(r.status ? tr("The endpoint answered HTTP {0}", { 0: r.status }) : tr("The endpoint didn’t answer"));
     } catch (err) {
-      say(err, "Couldn't send the test");
+      say(err, tr("Couldn't send the test"));
     } finally {
       setBusy("");
     }
@@ -89,17 +90,17 @@ export function WebhooksCard() {
       await api.patch(`/webhooks/${w.id}`, { isActive });
       void load();
     } catch (err) {
-      say(err, "Update failed");
+      say(err, tr("Update failed"));
     }
   }
   async function remove(w: WebhookDTO) {
-    const ok = await confirm({ title: "Delete this webhook?", description: `${w.url} will stop receiving events.`, confirmLabel: "Delete webhook" });
+    const ok = await confirm({ title: tr("Delete this webhook?"), description: tr("{0} will stop receiving events.", { 0: w.url }), confirmLabel: tr("Delete webhook") });
     if (!ok) return;
     try {
       await api.delete(`/webhooks/${w.id}`);
       void load();
     } catch (err) {
-      say(err, "Couldn't delete it");
+      say(err, tr("Couldn't delete it"));
     }
   }
 
@@ -109,20 +110,16 @@ export function WebhooksCard() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-48 flex-1">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Webhook className="size-4 text-muted-foreground" /> Webhooks
-            </CardTitle>
-            <CardDescription>Send link events to Discord or to your own server.</CardDescription>
+              <Webhook className="size-4 text-muted-foreground" />{" "}{tr("Webhooks")}</CardTitle>
+            <CardDescription>{tr("Send link events to Discord or to your own server.")}</CardDescription>
           </div>
           <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)} disabled={!enabled}>
-            <Plus /> Add webhook
-          </Button>
+            <Plus />{" "}{tr("Add webhook")}</Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-2">
         {!enabled && (
-          <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            Webhooks are turned off by an administrator.
-          </p>
+          <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{tr("Webhooks are turned off by an administrator.")}</p>
         )}
         {list === null ? (
           <Skeleton className="h-14 w-full" />
@@ -135,10 +132,9 @@ export function WebhooksCard() {
               </div>
               <div className="ml-auto flex items-center gap-1">
                 <Button variant="ghost" className="min-h-11" disabled={busy === w.id} onClick={() => test(w)}>
-                  {busy === w.id && <Loader2 className="animate-spin" />} Send test
-                </Button>
-                <Switch checked={w.isActive} onCheckedChange={(v) => toggle(w, v)} aria-label={`${w.url} active`} />
-                <Button variant="ghost" size="icon" className="size-11" title="Delete webhook" aria-label="Delete webhook" onClick={() => remove(w)}>
+                  {busy === w.id && <Loader2 className="animate-spin" />}{" "}{tr("Send test")}</Button>
+                <Switch checked={w.isActive} onCheckedChange={(v) => toggle(w, v)} aria-label={tr("{0} active", { 0: w.url })} />
+                <Button variant="ghost" size="icon" className="size-11" title={tr("Delete webhook")} aria-label={tr("Delete webhook")} onClick={() => remove(w)}>
                   <Trash2 />
                 </Button>
               </div>
@@ -149,29 +145,29 @@ export function WebhooksCard() {
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent className="max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{secret ? "Webhook added" : "Add a webhook"}</DialogTitle>
+            <DialogTitle>{secret ? tr("Webhook added") : tr("Add a webhook")}</DialogTitle>
             <DialogDescription>
               {secret
-                ? "Your server uses this secret to check that events really come from here. It won’t be shown again. Discord doesn’t need it."
-                : "Paste a Discord webhook address, or any https address that accepts JSON."}
+                ? tr("Your server uses this secret to check that events really come from here. It won’t be shown again. Discord doesn’t need it.")
+                : tr("Paste a Discord webhook address, or any https address that accepts JSON.")}
             </DialogDescription>
           </DialogHeader>
           {secret ? (
             <div className="space-y-4">
               <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2">
                 <code className="min-w-0 flex-1 break-all pl-1 text-xs">{secret}</code>
-                <CopyButton value={secret} label="Copy secret" variant="secondary" />
+                <CopyButton value={secret} label={tr("Copy secret")} variant="secondary" />
               </div>
-              <Button className="min-h-11 w-full" onClick={close}>Done</Button>
+              <Button className="min-h-11 w-full" onClick={close}>{tr("Done")}</Button>
             </div>
           ) : (
             <form onSubmit={create} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="hook-url">Address</Label>
+                <Label htmlFor="hook-url">{tr("Address")}</Label>
                 <Input id="hook-url" type="url" required placeholder="https://discord.com/api/webhooks/…" value={url} onChange={(e) => setUrl(e.target.value)} />
               </div>
               <fieldset>
-                <legend className="mb-1 text-sm font-medium">Events</legend>
+                <legend className="mb-1 text-sm font-medium">{tr("Events")}</legend>
                 {WEBHOOK_EVENTS.map((ev) => (
                   <label key={ev} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm sm:min-h-9">
                     <Checkbox
@@ -183,8 +179,7 @@ export function WebhooksCard() {
                 ))}
               </fieldset>
               <Button type="submit" className="min-h-11 w-full" disabled={busy === "create" || !url.trim() || events.length === 0}>
-                {busy === "create" && <Loader2 className="animate-spin" />} Add webhook
-              </Button>
+                {busy === "create" && <Loader2 className="animate-spin" />}{" "}{tr("Add webhook")}</Button>
             </form>
           )}
         </DialogContent>

@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } 
 import type { RotatePayload } from "@shared/captcha";
 import { cn } from "@/lib/utils";
 import { useGameSurface, usePieceColor } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 function angDiff(a: number, b: number): number {
@@ -46,7 +47,7 @@ export function RotateGame({ game, rec, disabled, onAnswer, tolerance }: GamePro
       <svg
         {...surfaceProps}
         role="slider"
-        aria-label="Turn the arrow to point at the dot"
+        aria-label={tr("Turn the arrow to point at the dot")}
         aria-valuemin={0}
         aria-valuemax={360}
         aria-valuenow={Math.round(((angle % 360) + 360) % 360)}

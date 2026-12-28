@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { tr } from "@/i18n";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -68,9 +69,9 @@ export function AdminLinks({
     if (
       action === "delete" &&
       !(await confirm({
-        title: `Delete ${ids.length} link${ids.length === 1 ? "" : "s"}?`,
-        description: "This can't be undone.",
-        confirmLabel: "Delete",
+        title: tr("Delete {0} link{1}?", { 0: ids.length, 1: ids.length === 1 ? "" : "s" }),
+        description: tr("This can't be undone."),
+        confirmLabel: tr("Delete"),
         destructive: true,
       }))
     )
@@ -85,9 +86,9 @@ export function AdminLinks({
         ids.forEach((id) => list.patchItem((x) => x.id === id, (x) => ({ ...x, isActive })));
       }
       setSelected(new Set());
-      toast.success(`${ids.length} link(s) updated`);
+      toast.success(tr("{0} link(s) updated", { 0: ids.length }));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Bulk action failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Bulk action failed"));
     } finally {
       setBulking(false);
     }
@@ -96,18 +97,18 @@ export function AdminLinks({
   async function copyLink(l: AdminLinkDTO) {
     try {
       await navigator.clipboard.writeText(l.shortUrl);
-      toast.success("Copied to clipboard");
+      toast.success(tr("Copied to clipboard"));
     } catch {
-      toast.error("Couldn't copy");
+      toast.error(tr("Couldn't copy"));
     }
   }
 
   async function remove(l: AdminLinkDTO) {
     if (
       !(await confirm({
-        title: `Delete /${l.slug}?`,
-        description: "This can't be undone.",
-        confirmLabel: "Delete",
+        title: tr("Delete /{0}?", { 0: l.slug }),
+        description: tr("This can't be undone."),
+        confirmLabel: tr("Delete"),
         destructive: true,
       }))
     )
@@ -115,9 +116,9 @@ export function AdminLinks({
     try {
       await api.delete(`/admin/links/${l.id}`);
       list.removeItem((x) => x.id === l.id);
-      toast.success("Link deleted");
+      toast.success(tr("Link deleted"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Delete failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Delete failed"));
     }
   }
 
@@ -127,12 +128,10 @@ export function AdminLinks({
     <div className="space-y-4">
       {userId && (
         <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-          <span>
-            Showing links for <span className="font-medium">{userLabel}</span>
+          <span>{tr("Showing links for")}{" "}<span className="font-medium">{userLabel}</span>
           </span>
           <button onClick={onClearFilter} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
-            <X className="size-3.5" /> Clear
-          </button>
+            <X className="size-3.5" />{" "}{tr("Clear")}</button>
         </div>
       )}
 
@@ -142,30 +141,29 @@ export function AdminLinks({
           <input
             value={list.query}
             onChange={(e) => list.setQuery(e.target.value)}
-            placeholder="Search slug, URL, title or owner…"
-            aria-label="Search links"
+            placeholder={tr("Search slug, URL, title or owner…")}
+            aria-label={tr("Search links")}
             className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
         <Button asChild variant="outline">
           <a href="/api/admin/export/links.csv">
-            <Download /> Export CSV
-          </a>
+            <Download />{" "}{tr("Export CSV")}</a>
         </Button>
         {list.total !== undefined && (
           <span className="text-sm text-muted-foreground">
-            {list.total.toLocaleString()} link{list.total === 1 ? "" : "s"}
+            {tr("{0} link{1}", { 0: list.total.toLocaleString(), 1: list.total === 1 ? "" : "s" })}
           </span>
         )}
       </div>
 
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2">
-          <span className="px-2 text-sm font-medium">{selected.size} selected</span>
-          <Button size="sm" variant="outline" disabled={bulking} onClick={() => bulk("activate")}>Activate</Button>
-          <Button size="sm" variant="outline" disabled={bulking} onClick={() => bulk("pause")}>Pause</Button>
-          <Button size="sm" variant="outline" disabled={bulking} onClick={() => bulk("delete")} className="text-destructive">Delete</Button>
-          <button onClick={() => setSelected(new Set())} className="ml-auto px-2 text-sm text-muted-foreground hover:text-foreground">Clear</button>
+          <span className="px-2 text-sm font-medium">{tr("{0} selected", { 0: selected.size })}</span>
+          <Button size="sm" variant="outline" disabled={bulking} onClick={() => bulk("activate")}>{tr("Activate")}</Button>
+          <Button size="sm" variant="outline" disabled={bulking} onClick={() => bulk("pause")}>{tr("Pause")}</Button>
+          <Button size="sm" variant="outline" disabled={bulking} onClick={() => bulk("delete")} className="text-destructive">{tr("Delete")}</Button>
+          <button onClick={() => setSelected(new Set())} className="ml-auto px-2 text-sm text-muted-foreground hover:text-foreground">{tr("Clear")}</button>
         </div>
       )}
 
@@ -175,11 +173,9 @@ export function AdminLinks({
             checked={allChecked}
             indeterminate={selected.size > 0 && !allChecked}
             onCheckedChange={toggleAll}
-            aria-label="Select all on this page"
+            aria-label={tr("Select all on this page")}
           />
-          <span className="cursor-pointer hover:text-foreground" onClick={toggleAll}>
-            Select all on this page
-          </span>
+          <span className="cursor-pointer hover:text-foreground" onClick={toggleAll}>{tr("Select all on this page")}</span>
         </div>
       )}
 
@@ -188,7 +184,7 @@ export function AdminLinks({
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[68px] w-full" />)}
         </div>
       ) : list.items.length === 0 ? (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">No links found.</p>
+        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{tr("No links found.")}</p>
       ) : (
         <ul className="space-y-2">
           {list.items.map((l) => (
@@ -202,40 +198,40 @@ export function AdminLinks({
               <Checkbox
                 checked={selected.has(l.id)}
                 onCheckedChange={() => toggle(l.id)}
-                aria-label={`Select ${l.slug}`}
+                aria-label={tr("Select {0}", { 0: l.slug })}
                 className="mt-0.5"
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate font-medium">/{l.slug}</span>
-                  {!l.isActive && <Badge variant="muted">Paused</Badge>}
+                  {!l.isActive && <Badge variant="muted">{tr("Paused")}</Badge>}
                   {l.projectName && <Badge variant="secondary">{l.projectName}</Badge>}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">{l.destination}</div>
                 <div className="mt-1 truncate text-xs text-muted-foreground">
-                  {l.ownerEmail} · {formatNumber(l.clickCount)} clicks · {formatDate(l.createdAt)}
+                  {tr("{0} · {1} clicks · {2}", { 0: l.ownerEmail, 1: formatNumber(l.clickCount), 2: formatDate(l.createdAt) })}
                 </div>
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Link actions" title="More actions"><MoreHorizontal /></Button>
+                  <Button variant="ghost" size="icon" aria-label={tr("Link actions")} title={tr("More actions")}><MoreHorizontal /></Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
                   <DropdownMenuItem asChild>
-                    <a href={l.shortUrl} target="_blank" rel="noreferrer"><ExternalLink /> Open</a>
+                    <a href={l.shortUrl} target="_blank" rel="noreferrer"><ExternalLink />{" "}{tr("Open")}</a>
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => copyLink(l)}><Copy /> Copy link</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => copyLink(l)}><Copy />{" "}{tr("Copy link")}</DropdownMenuItem>
                   <DropdownMenuItem onClick={async () => {
                     try {
                       await api.patch(`/admin/links/${l.id}`, { isActive: !l.isActive });
                       list.patchItem((x) => x.id === l.id, (x) => ({ ...x, isActive: !x.isActive }));
-                      toast.success(l.isActive ? "Link paused" : "Link activated");
-                    } catch (err) { toast.error(err instanceof ApiError ? err.message : "Update failed"); }
+                      toast.success(l.isActive ? tr("Link paused") : tr("Link activated"));
+                    } catch (err) { toast.error(err instanceof ApiError ? err.message : tr("Update failed")); }
                   }}>
-                    {l.isActive ? "Pause link" : "Activate link"}
+                    {l.isActive ? tr("Pause link") : tr("Activate link")}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={() => remove(l)}><Trash2 /> Delete</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => remove(l)}><Trash2 />{" "}{tr("Delete")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </li>
@@ -246,7 +242,7 @@ export function AdminLinks({
       {list.hasMore && (
         <div className="flex justify-center">
           <Button variant="outline" onClick={list.loadMore} disabled={list.loadingMore}>
-            {list.loadingMore ? "Loading…" : "Load more"}
+            {list.loadingMore ? tr("Loading…") : tr("Load more")}
           </Button>
         </div>
       )}

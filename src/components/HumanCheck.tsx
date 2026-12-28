@@ -12,6 +12,7 @@ import { solvePow } from "@/lib/pow";
 import { useConfig } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import { GAME_VIEWS } from "./captcha/games";
+import { tr, trServer } from "@/i18n";
 import { CaptchaPaletteContext, ThemeBackground, paletteForGame } from "./captcha/themes";
 
 /** Everything the sign-in/sign-up form needs: the one-time token. */
@@ -133,12 +134,12 @@ export function HumanCheck({
       recRef.current = new EvidenceRecorder(ch.limits.maxEvents);
       setGame(res.game);
       setProgress({ total: res.gamesTotal, index: res.gameIndex });
-      setHint(res.status === "retry" ? "Not quite. Here is a new one" : null);
+      setHint(res.status === "retry" ? tr("Not quite. Here is a new one") : null);
       setPhase("playing");
     } catch (err) {
       if (ctl.signal.aborted) return;
       if (err instanceof ApiError && err.status === 429) {
-        setHint("Too many attempts — please wait a moment");
+        setHint(tr("Too many attempts — please wait a moment"));
         setPhase("error");
       } else if (remintsRef.current < 2) {
         // Challenge expired/used/raced — quietly start over with a fresh one.
@@ -201,12 +202,11 @@ export function HumanCheck({
     >
       {phase === "done" ? (
         <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-emerald-600" aria-live="polite">
-          <Check className="hc-pop size-3.5" /> Verified — you're human
-        </p>
+          <Check className="hc-pop size-3.5" />{" "}{tr("Verified — you're human")}</p>
       ) : phase === "error" ? (
         <div className="flex items-center justify-between gap-2 text-xs" aria-live="polite">
           <span className="text-muted-foreground">
-            {hint ?? "Couldn't verify — check your connection"}
+            {hint ?? tr("Couldn't verify — check your connection")}
           </span>
           <button
             type="button"
@@ -215,9 +215,7 @@ export function HumanCheck({
               remintsRef.current = 0;
               void mint();
             }}
-          >
-            Try again
-          </button>
+          >{tr("Try again")}</button>
         </div>
       ) : !game || !View || !recRef.current ? (
         <p
@@ -225,13 +223,13 @@ export function HumanCheck({
           aria-live="polite"
         >
           <Loader2 className="size-3.5 animate-spin" />
-          {phase === "submitting" ? "Checking your browser…" : "Loading check…"}
+          {phase === "submitting" ? tr("Checking your browser…") : tr("Loading check…")}
         </p>
       ) : (
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-sm font-medium" aria-live="polite">
-              {game.prompt}
+              {trServer(game.prompt)}
             </p>
             {progress.total > 1 && (
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -275,19 +273,18 @@ export function HumanCheck({
                 }}
               >
                 {accessibleRef.current ? <MousePointerClick className="size-3" /> : <Keyboard className="size-3" />}
-                {accessibleRef.current ? "Tap instead" : "Use arrows"}
+                {accessibleRef.current ? tr("Tap instead") : tr("Use arrows")}
               </button>
               <button
                 type="button"
-                aria-label="Get a different puzzle"
+                aria-label={tr("Get a different puzzle")}
                 className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground"
                 onClick={() => {
                   remintsRef.current = 0;
                   void mint();
                 }}
               >
-                <Shuffle className="size-3" /> New
-              </button>
+                <Shuffle className="size-3" />{" "}{tr("New")}</button>
             </div>
           </div>
         </div>

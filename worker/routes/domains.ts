@@ -4,6 +4,7 @@ import { and, count, desc, eq, isNotNull } from "drizzle-orm";
 import type { AppContext, AppEnv } from "../env";
 import type { DomainRow } from "../db/schema";
 import { domainSchema } from "../lib/validators";
+import { projectAccess } from "../lib/access";
 import { requireAuth } from "../middleware/auth";
 import {
   getAllSettings,
@@ -88,18 +89,24 @@ async function ownedDomain(c: AppContext): Promise<DomainRow | null> {
   return rows[0] ?? null;
 }
 
-// LIST
+// LIST. With ?projectId= of a project shared with you: the owner's ready domains,
+// so an editor can pick one, without the verification records.
 route.get("/", async (c) => {
+  const access = await projectAccess(c.var.db, c.var.schema, c.req.query("projectId"), c.var.user!.id);
+  const ownerId = access?.ownerId ?? c.var.user!.id;
+  const guest = ownerId !== c.var.user!.id;
   const saas = await loadSaas(c);
   const { domains } = c.var.schema;
   const rows = await c.var.db
     .select()
     .from(domains)
-    .where(eq(domains.userId, c.var.user!.id))
+    .where(eq(domains.userId, ownerId))
     .orderBy(desc(domains.createdAt));
   const body: DomainListDTO = {
     mode: saas ? "saas" : "dns",
-    domains: rows.map((r) => toDTO(Boolean(saas), r)),
+    domains: rows
+      .filter((r) => !guest || r.status === "verified" || r.status === "active")
+      .map((r) => ({ ...toDTO(Boolean(saas), r), ...(guest ? { records: [] } : {}) })),
   };
   return c.json(body);
 });

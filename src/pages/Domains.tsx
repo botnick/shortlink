@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { CopyButton } from "@/components/CopyButton";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { tr, trx } from "@/i18n";
 import { useConfig } from "@/lib/config";
 
 const HOST_RE = /^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/;
@@ -39,16 +40,14 @@ function statusBadge(status: string) {
   if (status === "active")
     return (
       <Badge variant="success">
-        <CheckCircle2 className="size-3.5" /> Live
-      </Badge>
+        <CheckCircle2 className="size-3.5" />{" "}{tr("Live")}</Badge>
     );
   if (status === "verified")
     return (
       <Badge variant="success">
-        <CheckCircle2 className="size-3.5" /> Verified
-      </Badge>
+        <CheckCircle2 className="size-3.5" />{" "}{tr("Verified")}</Badge>
     );
-  return <Badge variant="muted">Needs setup</Badge>;
+  return <Badge variant="muted">{tr("Needs setup")}</Badge>;
 }
 
 function RecordRow({ label, value, copy }: { label: string; value: string; copy?: boolean }) {
@@ -70,9 +69,9 @@ function RecordRow({ label, value, copy }: { label: string; value: string; copy?
 function DnsRecord({ type, name, value }: { type: string; name: string; value: string }) {
   return (
     <div className="rounded-lg border bg-background">
-      <RecordRow label="Type" value={type} />
-      <RecordRow label="Name" value={name} copy />
-      <RecordRow label="Value" value={value} copy />
+      <RecordRow label={tr("Type")} value={type} />
+      <RecordRow label={tr("Name")} value={name} copy />
+      <RecordRow label={tr("Value")} value={value} copy />
     </div>
   );
 }
@@ -123,7 +122,7 @@ export function Domains() {
         setMode(r.mode);
         setDomains(r.domains);
       })
-      .catch(() => toast.error("Couldn't load domains"));
+      .catch(() => toast.error(tr("Couldn't load domains")));
   }, []);
 
   async function add(e: FormEvent) {
@@ -138,9 +137,9 @@ export function Domains() {
       setDomains((d) => [domain, ...(d ?? [])]);
       setOpen((s) => new Set(s).add(domain.id)); // expand the one just added
       setHostname("");
-      toast.success("Domain added — follow the steps to connect it");
+      toast.success(tr("Domain added — follow the steps to connect it"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't add domain");
+      toast.error(err instanceof ApiError ? err.message : tr("Couldn't add domain"));
     } finally {
       setAdding(false);
     }
@@ -153,13 +152,13 @@ export function Domains() {
       setDomains((list) => (list ?? []).map((x) => (x.id === domain.id ? domain : x)));
       toast.success(
         domain.status === "active"
-          ? "Domain is live!"
+          ? tr("Domain is live!")
           : domain.status === "verified"
-            ? "Domain verified!"
-            : "Still waiting on DNS",
+            ? tr("Domain verified!")
+            : tr("Still waiting on DNS"),
       );
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Not ready yet");
+      toast.error(err instanceof ApiError ? err.message : tr("Not ready yet"));
     } finally {
       setBusy(null);
     }
@@ -168,8 +167,8 @@ export function Domains() {
   async function remove(d: DomainDTO) {
     if (
       !(await confirm({
-        title: `Remove ${d.hostname}?`,
-        confirmLabel: "Remove",
+        title: tr("Remove {0}?", { 0: d.hostname }),
+        confirmLabel: tr("Remove"),
         destructive: true,
       }))
     )
@@ -178,9 +177,9 @@ export function Domains() {
     try {
       await api.delete(`/domains/${d.id}`);
       setDomains((list) => (list ?? []).filter((x) => x.id !== d.id));
-      toast.success("Domain removed");
+      toast.success(tr("Domain removed"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Delete failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Delete failed"));
     } finally {
       setBusy(null);
     }
@@ -194,38 +193,34 @@ export function Domains() {
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h1 className="display text-3xl">Custom domains</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Serve short links from a domain you own — like{" "}
-          <span className="font-medium text-foreground">go.yourbrand.com/abc</span> — instead of
-          the default one.
-        </p>
+        <h1 className="display text-3xl">{tr("Custom domains")}</h1>
+        <p className="max-w-prose text-sm text-muted-foreground">{trx("Serve short links from a domain you own — like {0} — instead of the default one.", { 0: <span className="font-medium text-foreground">{tr("go.yourbrand.com/abc")}</span> })}</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <HowStep n={1} title="Add your domain" desc="Enter a subdomain you own in the box below." />
+        <HowStep n={1} title={tr("Add your domain")} desc={tr("Enter a subdomain you own in the box below.")} />
         <HowStep
           n={2}
-          title="Add one DNS record"
+          title={tr("Add one DNS record")}
           desc={
             mode === "saas"
-              ? "Paste the CNAME + TXT we give you into your domain's DNS."
-              : "Paste the TXT record we give you into your domain's DNS."
+              ? tr("Paste the CNAME + TXT we give you into your domain's DNS.")
+              : tr("Paste the TXT record we give you into your domain's DNS.")
           }
         />
         <HowStep
           n={3}
-          title="It goes live"
+          title={tr("It goes live")}
           desc={
             mode === "saas"
-              ? "Once it resolves, it connects with TLS automatically."
-              : "Once verified, an admin connects it and your links work on it."
+              ? tr("Once it resolves, it connects with TLS automatically.")
+              : tr("Once verified, an admin connects it and your links work on it.")
           }
         />
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="domain">Your domain</Label>
+        <Label htmlFor="domain">{tr("Your domain")}</Label>
         <form onSubmit={add} className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
             <Globe className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -241,22 +236,16 @@ export function Domains() {
             />
           </div>
           <Button type="submit" disabled={adding || !validHost} className="sm:w-auto">
-            {adding ? <Loader2 className="animate-spin" /> : <Plus />} Add domain
-          </Button>
+            {adding ? <Loader2 className="animate-spin" /> : <Plus />}{" "}{tr("Add domain")}</Button>
         </form>
         {typed && !validHost ? (
-          <p className="text-xs text-destructive">
-            Enter a valid domain like go.brand.com — no http:// or paths.
-          </p>
+          <p className="text-xs text-destructive">{tr("Enter a valid domain like go.brand.com — no http:// or paths.")}</p>
         ) : validHost && cleanedHost !== hostname.trim().toLowerCase() ? (
-          <p className="text-xs text-muted-foreground">
-            Will be added as{" "}
+          <p className="text-xs text-muted-foreground">{tr("Will be added as")}{" "}
             <span className="font-medium text-foreground">{cleanedHost}</span>.
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground">
-            A domain or subdomain you control — we'll show the exact DNS record to add next.
-          </p>
+          <p className="text-xs text-muted-foreground">{tr("A domain or subdomain you control — we'll show the exact DNS record to add next.")}</p>
         )}
       </div>
 
@@ -269,8 +258,8 @@ export function Domains() {
       ) : domains.length === 0 ? (
         <div className="rounded-xl border border-dashed py-12 text-center">
           <Globe className="mx-auto size-7 text-muted-foreground/60" />
-          <p className="mt-2 text-sm font-medium">No custom domains yet</p>
-          <p className="text-sm text-muted-foreground">Add one above to brand your short links.</p>
+          <p className="mt-2 text-sm font-medium">{tr("No custom domains yet")}</p>
+          <p className="text-sm text-muted-foreground">{tr("Add one above to brand your short links.")}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -302,8 +291,8 @@ export function Domains() {
                       size="icon"
                       onClick={() => remove(d)}
                       disabled={loading}
-                      aria-label="Remove domain"
-                      title="Remove domain"
+                      aria-label={tr("Remove domain")}
+                      title={tr("Remove domain")}
                     >
                       <Trash2 />
                     </Button>
@@ -313,23 +302,15 @@ export function Domains() {
                     <div className="mt-3 border-t px-1.5 pt-4">
                       {!done && d.records.length > 0 && (
                         <div className="space-y-3">
-                          <p className="text-sm text-muted-foreground">
-                            Add {d.records.length > 1 ? "these records" : "this record"} in your
-                            DNS provider (Cloudflare, Namecheap, GoDaddy…), then check the
-                            connection.
-                          </p>
+                          <p className="text-sm text-muted-foreground">{tr("Add {0} in your DNS provider (Cloudflare, Namecheap, GoDaddy…), then check the connection.", { 0: d.records.length > 1 ? tr("these records") : tr("this record") })}</p>
                           {cleanupDays > 0 && (
-                            <p className="text-xs font-medium text-amber-600 dark:text-amber-500">
-                              Verify within{" "}
-                              {Math.max(
+                            <p className="text-xs font-medium text-amber-600 dark:text-amber-500">{tr("Verify within {0} days or this domain is removed automatically.", { 0: Math.max(
                                 0,
                                 Math.ceil(
                                   cleanupDays -
                                     (Date.now() - new Date(d.createdAt).getTime()) / 86_400_000,
                                 ),
-                              )}{" "}
-                              days or this domain is removed automatically.
-                            </p>
+                              ) })}</p>
                           )}
                           {d.records.map((r, i) => (
                             <DnsRecord key={i} type={r.type} name={r.name} value={r.value} />
@@ -341,28 +322,19 @@ export function Domains() {
                               onClick={() => check(d)}
                               disabled={loading}
                             >
-                              <RefreshCw className={loading ? "animate-spin" : ""} /> Check
-                              connection
-                            </Button>
-                            <span className="text-xs text-muted-foreground">
-                              DNS can take a few minutes to propagate
-                              {d.mode === "saas" ? " — TLS is issued automatically." : "."}
+                              <RefreshCw className={loading ? "animate-spin" : ""} />{" "}{tr("Check connection")}</Button>
+                            <span className="text-xs text-muted-foreground">{tr("DNS can take a few minutes to propagate{0}", { 0: d.mode === "saas" ? tr(" — TLS is issued automatically.") : "." })}
                             </span>
                           </div>
                         </div>
                       )}
 
                       {d.status === "verified" && d.mode === "dns" && (
-                        <NoticeBox>
-                          Ownership confirmed. An admin connects{" "}
-                          <strong className="text-foreground">{d.hostname}</strong> and TLS is
-                          issued — your links go live shortly after.
-                        </NoticeBox>
+                        <NoticeBox>{trx("Ownership confirmed. An admin connects {0} and TLS is issued — your links go live shortly after.", { 0: <strong className="text-foreground">{d.hostname}</strong> })}</NoticeBox>
                       )}
 
                       {d.status === "active" && (
-                        <NoticeBox>
-                          Live — your short links now work at{" "}
+                        <NoticeBox>{tr("Live — your short links now work at")}{" "}
                           <strong className="text-foreground">{d.hostname}</strong>.
                         </NoticeBox>
                       )}

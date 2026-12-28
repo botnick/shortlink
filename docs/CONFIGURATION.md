@@ -94,6 +94,18 @@ Open or closed (closed by default).
 | Dead-link check | Off | Visits up to 15 destinations an hour, each about once a day, and marks a link after two failures in a row. Pages that only refuse robots (401, 403, 429…) are never marked. |
 | Webhooks | On | Lets members add [webhooks](WEBHOOKS.md). |
 | Max webhooks per member | 5 | 1–20. |
+| People per shared project | 10 | Members plus open invitations. 0 turns sharing off for new people; those already in stay. |
+
+**Password reset by email**
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| Send from | – | An address on a domain you verified in [Resend](https://resend.com). |
+| Resend API key | – | Stored encrypted and never shown again. A key with sending access only is enough. |
+| Emails per day at most | 90 | Resend's free plan allows 100 a day. 0 turns it off. |
+
+“Forgot password?” appears on the sign-in page only when all three are set. Links work once, for an hour,
+and one account gets at most three an hour. Without mail, use **Admin → Team → Copy reset link** (one use, 24 hours).
 
 ### Analytics & export
 Per-link and admin-wide click analytics, bot-filtered, with adaptive time buckets (hourly for the

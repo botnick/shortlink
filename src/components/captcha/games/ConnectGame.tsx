@@ -2,6 +2,7 @@ import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { ConnectPayload, ScenePoint } from "@shared/captcha";
 import { cn } from "@/lib/utils";
 import { HitArea, ShapeGlyph, distance, useGameSurface } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 /** "Draw a line between the two diamonds" — one stroke, or select both pieces
@@ -72,7 +73,7 @@ export function ConnectGame({ game, rec, disabled, onAnswer, tolerance }: GamePr
           <HitArea
             key={o.id}
             obj={o}
-            label="game piece — press Enter to select"
+            label={tr("game piece — press Enter to select")}
             disabled={disabled}
             focused={focusedId === o.id}
             onFocusChange={(f) => setFocusedId(f ? o.id : null)}

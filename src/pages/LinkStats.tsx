@@ -31,7 +31,7 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber, timeAgo } from "@/lib/format";
-import type { ActivityDTO, ActivityItemDTO, LinkDTO, NameCount, StatsDTO } from "@shared/types";
+import type { ActivityDTO, ActivityItemDTO, LinkDTO, LinkPage, NameCount, StatsDTO } from "@shared/types";
 import { MAIN_VARIANT } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { BackLink } from "@/components/BackLink";
@@ -42,23 +42,24 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { tr } from "@/i18n";
 import { CopyButton } from "@/components/CopyButton";
 
 const BRAND = "var(--color-primary)";
 type Range = "24h" | "7d" | "30d" | "90d" | "all";
 type Tab = "overview" | "location" | "sources" | "share";
 const RANGES: { value: Range; label: string }[] = [
-  { value: "24h", label: "24h" },
-  { value: "7d", label: "7d" },
-  { value: "30d", label: "30d" },
-  { value: "90d", label: "90d" },
-  { value: "all", label: "All" },
+  { value: "24h", label: tr("24h") },
+  { value: "7d", label: tr("7d") },
+  { value: "30d", label: tr("30d") },
+  { value: "90d", label: tr("90d") },
+  { value: "all", label: tr("All") },
 ];
 const TABS: { value: Tab; label: string }[] = [
-  { value: "overview", label: "Overview" },
-  { value: "location", label: "Location" },
-  { value: "sources", label: "Sources" },
-  { value: "share", label: "Share" },
+  { value: "overview", label: tr("Overview") },
+  { value: "location", label: tr("Location") },
+  { value: "sources", label: tr("Sources") },
+  { value: "share", label: tr("Share") },
 ];
 
 function Flag({ code }: { code: string }) {
@@ -108,7 +109,7 @@ export function LinkStats() {
     api
       .get<StatsDTO>(`/links/${id}/stats?range=${range}`)
       .then((s) => active && setStats(s))
-      .catch(() => active && toast.error("Couldn't load analytics"))
+      .catch(() => active && toast.error(tr("Couldn't load analytics")))
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -157,9 +158,9 @@ export function LinkStats() {
   if (notFound) {
     return (
       <div className="py-16 text-center">
-        <p className="text-muted-foreground">Link not found.</p>
+        <p className="text-muted-foreground">{tr("Link not found.")}</p>
         <Button asChild variant="outline" className="mt-4">
-          <RouterLink to="/dashboard">Back to dashboard</RouterLink>
+          <RouterLink to="/dashboard">{tr("Back to dashboard")}</RouterLink>
         </Button>
       </div>
     );
@@ -172,48 +173,46 @@ export function LinkStats() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="display truncate text-2xl sm:text-3xl">
-            {link ? `/${link.slug}` : "Analytics"}
+            {link ? `/${link.slug}` : tr("Analytics")}
           </h1>
           {link && (
             <a
-              href={link.destination}
+              href={link.page ? link.shortUrl : link.destination}
               target="_blank"
               rel="noreferrer"
               className="truncate text-sm text-muted-foreground hover:text-foreground"
             >
-              {link.destination}
+              {link.page ? link.page.title : link.destination}
             </a>
           )}
         </div>
         {link && (
           <div className="flex items-center gap-2">
-            <CopyButton value={link.shortUrl} label="Copy" variant="outline" className="min-h-11" />
+            <CopyButton value={link.shortUrl} label={tr("Copy")} variant="outline" className="min-h-11" />
             <Button asChild variant="outline" size="icon" className="size-11">
               <a
                 href={link.shortUrl}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Open link"
-                title="Open link"
+                aria-label={tr("Open link")}
+                title={tr("Open link")}
               >
                 <ExternalLink />
               </a>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="min-h-11" title="Export">
-                  <Download /> <span className="hidden sm:inline">Export</span>
+                <Button variant="outline" className="min-h-11" title={tr("Export")}>
+                  <Download /> <span className="hidden sm:inline">{tr("Export")}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem asChild>
                   <a href={`/api/links/${id}/clicks.csv?range=${range}`} download>
-                    <Sheet /> Clicks (CSV)
-                  </a>
+                    <Sheet />{" "}{tr("Clicks (CSV)")}</a>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={downloadSummary}>
-                  <FileJson /> Summary (JSON)
-                </DropdownMenuItem>
+                  <FileJson />{" "}{tr("Summary (JSON)")}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -259,31 +258,32 @@ export function LinkStats() {
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
               icon={<MousePointerClick className="size-4" />}
-              label="Total clicks"
+              label={tr("Total clicks")}
               value={stats?.totalClicks}
               loading={loading}
             />
             <StatCard
               icon={<Users className="size-4" />}
-              label="Unique visitors"
+              label={tr("Unique visitors")}
               value={stats?.uniqueVisitors}
               loading={loading}
               unavailable={stats?.uniquesTracked === false}
             />
             <StatCard
               icon={<QrCode className="size-4" />}
-              label="QR scans"
+              label={tr("QR scans")}
               value={stats?.qrScans}
               loading={loading}
             />
           </div>
 
+          {stats && link?.page && <ButtonTaps stats={stats} page={link.page} />}
           {stats && link && <SplitResults stats={stats} link={link} />}
           {stats && <ClickCount stats={stats} />}
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Clicks over time</CardTitle>
+              <CardTitle className="text-base">{tr("Clicks over time")}</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -302,7 +302,7 @@ export function LinkStats() {
                       <XAxis dataKey="day" tickFormatter={(d: string) => (stats.granularity === "hour" ? d.slice(11, 16) : d.slice(5, 10))} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} />
                       <YAxis allowDecimals={false} width={36} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickLine={false} axisLine={false} />
                       <Tooltip cursor={{ stroke: "var(--border)" }} contentStyle={tooltipStyle} labelFormatter={(d) => (stats.granularity === "hour" ? String(d).replace("T", " ") : String(d))} />
-                      <Area type="monotone" dataKey="count" name="Clicks" stroke={BRAND} strokeWidth={2} fill="url(#clicksFill)" />
+                      <Area type="monotone" dataKey="count" name={tr("Clicks")} stroke={BRAND} strokeWidth={2} fill="url(#clicksFill)" />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -314,10 +314,7 @@ export function LinkStats() {
 
           {stats?.uniquesTracked === false ? (
             <Card>
-              <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                Live activity isn’t available in rollup logging mode — clicks are
-                aggregated hourly. Totals and breakdowns above stay accurate.
-              </CardContent>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">{tr("Live activity isn’t available in rollup logging mode — clicks are aggregated hourly. Totals and breakdowns above stay accurate.")}</CardContent>
             </Card>
           ) : (
             <RecentActivity items={activity} />
@@ -333,10 +330,10 @@ export function LinkStats() {
         <div className="space-y-4">
           {stats && <SourceSplit stats={stats} />}
           <div className="grid gap-4 sm:grid-cols-2">
-            <BarList title="Referrers" items={stats?.referrers} loading={loading} />
-            <BarList title="Devices" items={stats?.devices} loading={loading} />
-            <BarList title="Browsers" items={stats?.browsers} loading={loading} />
-            <BarList title="Operating systems" items={stats?.os} loading={loading} />
+            <BarList title={tr("Referrers")} items={stats?.referrers} loading={loading} />
+            <BarList title={tr("Devices")} items={stats?.devices} loading={loading} />
+            <BarList title={tr("Browsers")} items={stats?.browsers} loading={loading} />
+            <BarList title={tr("Operating systems")} items={stats?.os} loading={loading} />
           </div>
         </div>
       )}
@@ -356,9 +353,7 @@ const tooltipStyle = {
 
 function Empty() {
   return (
-    <p className="py-12 text-center text-sm text-muted-foreground">
-      No data in this period yet.
-    </p>
+    <p className="py-12 text-center text-sm text-muted-foreground">{tr("No data in this period yet.")}</p>
   );
 }
 
@@ -387,7 +382,7 @@ function StatCard({
           {unavailable ? (
             <div
               className="mt-1 text-2xl font-bold text-muted-foreground"
-              title="Not tracked in rollup logging mode"
+              title={tr("Not tracked in rollup logging mode")}
             >
               —
             </div>
@@ -404,24 +399,23 @@ function StatCard({
 
 function ClickCount({ stats }: { stats: StatsDTO }) {
   const rows = [
-    { label: "Last 24 hours", value: stats.windows.last24h, rate: `${(stats.windows.last24h / 24).toFixed(1)}/hr` },
-    { label: "Last 7 days", value: stats.windows.last7d, rate: `${(stats.windows.last7d / 7).toFixed(1)}/day` },
-    { label: "Last 30 days", value: stats.windows.last30d, rate: `${(stats.windows.last30d / 30).toFixed(1)}/day` },
-    { label: "All time", value: stats.windows.allTime, rate: "" },
+    { label: tr("Last 24 hours"), value: stats.windows.last24h, rate: tr("{0}/hr", { 0: (stats.windows.last24h / 24).toFixed(1) }) },
+    { label: tr("Last 7 days"), value: stats.windows.last7d, rate: tr("{0}/day", { 0: (stats.windows.last7d / 7).toFixed(1) }) },
+    { label: tr("Last 30 days"), value: stats.windows.last30d, rate: tr("{0}/day", { 0: (stats.windows.last30d / 30).toFixed(1) }) },
+    { label: tr("All time"), value: stats.windows.allTime, rate: "" },
   ];
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Click count</CardTitle>
+        <CardTitle className="text-base">{tr("Click count")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          Created {formatDate(stats.createdAt)}
+        <p className="text-sm text-muted-foreground">{tr("Created {0}", { 0: formatDate(stats.createdAt) })}
           {stats.bestDay
-            ? ` · Best day ${formatDate(stats.bestDay.day)} (${formatNumber(stats.bestDay.count)})`
+            ? tr(" · Best day {0} ({1})", { 0: formatDate(stats.bestDay.day), 1: formatNumber(stats.bestDay.count) })
             : ""}
           {stats.botClicks > 0
-            ? ` · ${formatNumber(stats.botClicks)} bot click${stats.botClicks === 1 ? "" : "s"} filtered out`
+            ? tr(" · {0} bot click{1} filtered out", { 0: formatNumber(stats.botClicks), 1: stats.botClicks === 1 ? "" : "s" })
             : ""}
         </p>
         <div className="divide-y rounded-lg border">
@@ -440,6 +434,38 @@ function ClickCount({ stats }: { stats: StatsDTO }) {
   );
 }
 
+/** Taps per button on a link page, next to how many people opened the page. */
+function ButtonTaps({ stats, page }: { stats: StatsDTO; page: LinkPage }) {
+  const taps = (id: string) => stats.taps.find((t) => t.name === id)?.count ?? 0;
+  const gone = stats.taps
+    .filter((t) => !page.items.some((i) => i.id === t.name))
+    .reduce((n, t) => n + t.count, 0);
+  const rows = [
+    ...page.items.map((i) => ({ id: i.id, label: i.label, title: i.url, count: taps(i.id) })),
+    ...(gone ? [{ id: "gone", label: tr("Removed buttons"), title: "", count: gone }] : []),
+  ].sort((a, b) => b.count - a.count);
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">{tr("Button taps")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        {rows.map((r) => (
+          <div key={r.id} className="relative overflow-hidden rounded">
+            <div className="absolute inset-y-0 left-0 bg-primary/10" style={{ width: `${(r.count / max) * 100}%` }} />
+            <div className="relative flex items-center gap-3 px-2 py-1.5 text-sm">
+              <span className="min-w-0 flex-1 truncate" title={r.title}>{r.label}</span>
+              <span className="shrink-0 font-medium tabular-nums">{formatNumber(r.count)}</span>
+            </div>
+          </div>
+        ))}
+        <p className="pt-1 text-xs text-muted-foreground">{tr("Page visits are the total clicks above. Taps are counted separately.")}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** Clicks per A/B destination. Shown while a test runs, and afterwards for as long
  *  as the range still holds its clicks. */
 function SplitResults({ stats, link }: { stats: StatsDTO; link: LinkDTO }) {
@@ -450,13 +476,13 @@ function SplitResults({ stats, link }: { stats: StatsDTO; link: LinkDTO }) {
     ...link.variants.map((v) => ({ id: v.id, url: v.url, weight: v.weight as number | null })),
     ...stats.variants
       .filter((s) => s.name !== MAIN_VARIANT && !link.variants.some((v) => v.id === s.name))
-      .map((s) => ({ id: s.name, url: "Removed destination", weight: null })),
+      .map((s) => ({ id: s.name, url: tr("Removed destination"), weight: null })),
   ].map((r) => ({ ...r, clicks: stats.variants.find((s) => s.name === r.id)?.count ?? 0 }));
   const total = rows.reduce((n, r) => n + r.clicks, 0);
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">A/B test</CardTitle>
+        <CardTitle className="text-base">{tr("A/B test")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1.5">
         {rows.map((r) => {
@@ -467,16 +493,14 @@ function SplitResults({ stats, link }: { stats: StatsDTO; link: LinkDTO }) {
               <div className="relative flex items-center gap-3 px-2 py-1.5 text-sm">
                 <span className="min-w-0 flex-1 truncate" title={r.url}>{r.url}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {pct}%{r.weight !== null && ` (set to ${r.weight}%)`}
+                  {pct}%{r.weight !== null && tr(" (set to {0}%)", { 0: r.weight })}
                 </span>
                 <span className="w-12 shrink-0 text-right font-medium tabular-nums">{formatNumber(r.clicks)}</span>
               </div>
             </div>
           );
         })}
-        <p className="pt-1 text-xs text-muted-foreground">
-          This shows how the traffic was shared. Which page works better is measured on the pages themselves.
-        </p>
+        <p className="pt-1 text-xs text-muted-foreground">{tr("This shows how the traffic was shared. Which page works better is measured on the pages themselves.")}</p>
       </CardContent>
     </Card>
   );
@@ -486,12 +510,12 @@ function SourceSplit({ stats }: { stats: StatsDTO }) {
   const total = stats.directClicks + stats.referrerClicks;
   const data = [
     { name: "Referrer", value: stats.referrerClicks, color: "var(--color-primary)" },
-    { name: "Direct", value: stats.directClicks, color: "var(--color-muted-foreground)" },
+    { name: tr("Direct"), value: stats.directClicks, color: "var(--color-muted-foreground)" },
   ];
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Direct vs referrer</CardTitle>
+        <CardTitle className="text-base">{tr("Direct vs referrer")}</CardTitle>
       </CardHeader>
       <CardContent>
         {total === 0 ? (
@@ -540,7 +564,7 @@ function CountryList({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Top countries</CardTitle>
+        <CardTitle className="text-base">{tr("Top countries")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1.5">
         {loading ? (
@@ -595,7 +619,7 @@ function BarList({
             </div>
           ))
         ) : (
-          <p className="py-2 text-sm text-muted-foreground">No data yet.</p>
+          <p className="py-2 text-sm text-muted-foreground">{tr("No data yet.")}</p>
         )}
       </CardContent>
     </Card>
@@ -607,9 +631,7 @@ function RecentActivity({ items }: { items: ActivityItemDTO[] | null }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base">
-          Recent activity
-          <span className="relative flex size-2">
+        <CardTitle className="flex items-center gap-2 text-base">{tr("Recent activity")}<span className="relative flex size-2">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/60" />
             <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
           </span>
@@ -623,9 +645,7 @@ function RecentActivity({ items }: { items: ActivityItemDTO[] | null }) {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No clicks yet — share the link and watch them appear here.
-          </p>
+          <p className="py-6 text-center text-sm text-muted-foreground">{tr("No clicks yet — share the link and watch them appear here.")}</p>
         ) : (
           <ul className="divide-y">
             {items.map((a, i) => {
@@ -643,10 +663,10 @@ function RecentActivity({ items }: { items: ActivityItemDTO[] | null }) {
                     <span className="inline-block h-[15px] w-5 rounded-[2px] bg-muted" />
                   )}
                   <span className="min-w-0 flex-1 truncate">
-                    {[a.browser, a.os].filter(Boolean).join(" · ") || "Unknown device"}
-                    {a.source === "qr" && <span className="text-muted-foreground"> · QR scan</span>}
+                    {[a.browser, a.os].filter(Boolean).join(" · ") || tr("Unknown device")}
+                    {a.source === "qr" && <span className="text-muted-foreground">{" "}{tr("· QR scan")}</span>}
                     {refHost && (
-                      <span className="text-muted-foreground"> · from {refHost}</span>
+                      <span className="text-muted-foreground">{" "}{tr("· from {0}", { 0: refHost })}</span>
                     )}
                   </span>
                   <span className="shrink-0 text-xs capitalize text-muted-foreground">
@@ -674,23 +694,23 @@ function Share({ link }: { link: LinkDTO }) {
       href: `https://twitter.com/intent/tweet?url=${encodeURIComponent(shortUrl)}&text=${encodeURIComponent(text)}`,
     },
     {
-      label: "Facebook",
+      label: tr("Facebook"),
       href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shortUrl)}`,
     },
     {
-      label: "LINE",
+      label: tr("LINE"),
       href: `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shortUrl)}`,
     },
   ];
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Share this link</CardTitle>
+        <CardTitle className="text-base">{tr("Share this link")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2">
           <span className="flex-1 truncate pl-1 text-sm">{shortUrl}</span>
-          <CopyButton value={shortUrl} label="Copy" variant="secondary" />
+          <CopyButton value={shortUrl} label={tr("Copy")} variant="secondary" />
         </div>
         <div className="flex flex-wrap gap-2">
           {shares.map((s) => (
@@ -702,8 +722,7 @@ function Share({ link }: { link: LinkDTO }) {
           ))}
           <Button asChild variant="outline">
             <RouterLink to={`/links/${link.id}/qr`}>
-              <QrCode /> QR code
-            </RouterLink>
+              <QrCode />{" "}{tr("QR code")}</RouterLink>
           </Button>
         </div>
       </CardContent>

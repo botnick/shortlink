@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { type SQL, and, count, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
-import type { AppContext, AppEnv, AppBindings } from "../env";
+import type { AppEnv, AppBindings } from "../env";
 import type { DB, DbSchema } from "../db";
 import type { LinkRow } from "../db/schema";
 import {
@@ -19,6 +19,7 @@ import { cachePayload, purgeLinkCache, refreshLinkCache } from "../lib/linkCache
 import { hashPassword, pbkdf2Iterations } from "../lib/password";
 import { searchCondition } from "../lib/query";
 import { fetchMeta, invalidateLinkPreview } from "../lib/social";
+import { canEdit, linkAccess, projectAccess, resolveWorkspace } from "../lib/access";
 import { resolveProjectId } from "../lib/projects";
 
 /**
@@ -85,7 +86,7 @@ import { counterBump, counterGet, isRateLimited } from "../lib/ratelimit";
 import { aiSuggest } from "../lib/aiAssistant";
 import { requireAuth } from "../middleware/auth";
 import { computeStats, parseRange, rangeStart } from "./stats";
-import type { LinkDTO, LinkListDTO, LinkVariant } from "@shared/types";
+import type { LinkDTO, LinkListDTO, LinkPage, LinkVariant } from "@shared/types";
 import { resetClickCap } from "../lib/clickCap";
 import { emit } from "../lib/webhooks";
 
@@ -99,6 +100,7 @@ function toLinkDTO(
   base: string,
   row: LinkRow,
   domainHost: string | null,
+  editable = true,
 ): LinkDTO {
   return {
     id: row.id,
@@ -110,6 +112,8 @@ function toLinkDTO(
     desktopUrl: row.desktopUrl,
     geoRules: row.geoRules ?? [],
     variants: row.variants ?? [],
+    page: row.page ?? null,
+    canEdit: editable,
     startsAt: row.startsAt ? row.startsAt.toISOString() : null,
     maxClicks: row.maxClicks,
     fallbackUrl: row.fallbackUrl,
@@ -238,13 +242,14 @@ async function slugTaken(
   return Boolean(alias[0]);
 }
 
-/** A/B and fallback URLs — they send visitors away like `destination` does, so
+/** A/B, fallback and link-page URLs — they send visitors away like `destination` does, so
  *  they go through the same blocklist. */
 function extraTargets(input: {
   variants?: LinkVariant[];
   fallbackUrl?: string | null;
+  page?: LinkPage;
 }): string[] {
-  return [...(input.variants ?? []).map((v) => v.url), ...(input.fallbackUrl ? [input.fallbackUrl] : [])];
+  return [...(input.variants ?? []).map((v) => v.url), ...(input.fallbackUrl ? [input.fallbackUrl] : []), ...(input.page?.items ?? []).map((i) => i.url)];
 }
 
 function windowIsValid(
@@ -261,17 +266,17 @@ function isUniqueViolation(e: unknown): boolean {
   return err.code === "23505" || err.cause?.code === "23505";
 }
 
-async function getOwnedLink(c: AppContext): Promise<LinkRow | null> {
-  const id = c.req.param("id");
-  if (!id || !UUID_RE.test(id)) return null;
-  const { links } = c.var.schema;
-  const rows = await c.var.db
-    .select()
-    .from(links)
-    .where(and(eq(links.id, id), eq(links.userId, c.var.user!.id)))
-    .limit(1);
-  return rows[0] ?? null;
-}
+const NOT_FOUND = { error: "Not found" } as const;
+const VIEW_ONLY = { error: "You can only view this project" } as const;
+
+/** What a link page keeps in the ordinary link columns, so lists, search, the
+ *  QR studio and social cards need no special case. */
+const pageColumns = (page: LinkPage) => ({
+  page,
+  previewMode: "custom",
+  ogTitle: page.title,
+  ogDescription: page.bio || null,
+});
 
 // LIST — keyset pagination, newest first.
 route.get("/", async (c) => {
@@ -318,8 +323,13 @@ route.get("/", async (c) => {
     if (!d[0]) return c.json({ links: [], nextCursor: null } satisfies LinkListDTO);
     hostCond = eq(links.domainId, d[0].id);
   }
+  // A shared project lists its owner's links; anything else only your own.
+  const shared = projectCond
+    ? await projectAccess(c.var.db, c.var.schema, projectId, user.id)
+    : null;
+  const ownerId = shared?.ownerId ?? user.id;
   const where = and(
-    eq(links.userId, user.id),
+    eq(links.userId, ownerId),
     ...([search, cursorCond, projectCond, tagCond, slugCond, hostCond].filter(
       Boolean,
     ) as SQL[]),
@@ -335,12 +345,17 @@ route.get("/", async (c) => {
   const hasMore = rows.length > PAGE_SIZE;
   const page = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
   const [hosts, base] = await Promise.all([
-    userDomainHosts(c.var.db, c.var.schema, user.id),
+    userDomainHosts(c.var.db, c.var.schema, ownerId),
     shortOrigin(c.env),
   ]);
   const body: LinkListDTO = {
     links: page.map((r) =>
-      toLinkDTO(base, r, r.domainId ? hosts.get(r.domainId) ?? null : null),
+      toLinkDTO(
+        base,
+        r,
+        r.domainId ? hosts.get(r.domainId) ?? null : null,
+        !shared || canEdit(shared.role),
+      ),
     ),
     nextCursor: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
   };
@@ -359,7 +374,10 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
   // Admin-configured guardrails: blocked destination domains, reserved aliases,
   // and a per-user link quota.
   const settings = await getAllSettings(db, schema);
-  if (isBlockedDestination(input.destination, blockedDomainsFrom(settings))) {
+  const base = await shortOrigin(c.env);
+  // A link page has nowhere to redirect to; the column can't be empty.
+  const destination = input.page ? base : input.destination!;
+  if (isBlockedDestination(destination, blockedDomainsFrom(settings))) {
     return c.json({ error: "That destination domain isn’t allowed" }, 400);
   }
   if (
@@ -384,12 +402,15 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
   if (input.slug && extraReservedFrom(settings).includes(input.slug.toLowerCase())) {
     return c.json({ error: "That custom alias is reserved" }, 400);
   }
+  const space = await resolveWorkspace(c, input.projectId);
+  if (space === "forbidden") return c.json(VIEW_ONLY, 403);
+  const { ownerId, projectId } = space;
   const maxLinks = maxLinksPerUserFrom(settings);
   if (maxLinks > 0) {
     const [{ n }] = await db
       .select({ n: count() })
       .from(links)
-      .where(eq(links.userId, user.id));
+      .where(eq(links.userId, ownerId));
     if (Number(n) >= maxLinks) {
       return c.json({ error: `You’ve reached your link limit (${maxLinks})` }, 409);
     }
@@ -400,14 +421,12 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
   }
 
   // Resolve which domain the back-half lives on (the default host, or one of the
-  // user's verified custom domains).
-  const dom = await resolveLinkDomain(db, schema, user.id, input.domainId);
+  // project owner's verified custom domains).
+  const dom = await resolveLinkDomain(db, schema, ownerId, input.domainId);
   if ("error" in dom) return c.json({ error: dom.error }, 400);
   const domainId = input.domainId ?? null;
   const domainHost = dom.hostname;
 
-  // Place the link in the requested project (if owned) or the user's default.
-  const projectId = await resolveProjectId(db, schema, user.id, user.email, input.projectId);
   const passwordHash = input.password ? await hashPassword(input.password, c.env.SESSION_SECRET, pbkdf2Iterations(c.env)) : null;
 
   const insertOne = async (slug: string) => {
@@ -416,7 +435,7 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
         .insert(links)
         .values({
           slug,
-          destination: input.destination,
+          destination,
           iosUrl: input.iosUrl ?? null,
           androidUrl: input.androidUrl ?? null,
           desktopUrl: input.desktopUrl ?? null,
@@ -426,7 +445,7 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
           maxClicks: input.maxClicks ?? null,
           fallbackUrl: input.fallbackUrl ?? null,
           passwordHash,
-          userId: user.id,
+          userId: ownerId,
           projectId,
           domainId,
           tags: input.tags ?? null,
@@ -435,6 +454,7 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
           ogTitle: input.ogTitle ?? null,
           ogDescription: input.ogDescription ?? null,
           ogImage: "",
+          ...(input.page ? pageColumns(input.page) : {}),
         })
         .returning()
     )[0];
@@ -445,11 +465,10 @@ route.post("/", zValidator("json", createLinkSchema), async (c) => {
       await db.update(links).set({ ogImage: og }).where(eq(links.id, row.id));
     }
     await putCachedLink(c.env.LINKS_KV, row.domainId, row.slug, cachePayload(row));
-    c.executionCtx.waitUntil(emit(c.env, user.id, "link.created", eventData(toLinkDTO(await shortOrigin(c.env), row, domainHost))));
+    c.executionCtx.waitUntil(emit(c.env, ownerId, "link.created", eventData(toLinkDTO(base, row, domainHost))));
     return row;
   };
 
-  const base = await shortOrigin(c.env);
   if (input.slug) {
     if (!isValidCustomSlug(input.slug)) {
       return c.json({ error: "That custom alias isn't allowed" }, 400);
@@ -490,7 +509,6 @@ route.post("/import", zValidator("json", bulkImportSchema), async (c) => {
   const db = c.var.db;
   const schema = c.var.schema;
   const { links } = schema;
-  const user = c.var.user!;
   const { rows, projectId: inputProjectId } = c.req.valid("json");
 
   const settings = await getAllSettings(db, schema);
@@ -499,10 +517,12 @@ route.post("/import", zValidator("json", bulkImportSchema), async (c) => {
   const maxLinks = maxLinksPerUserFrom(settings);
   const slugLen = slugLengthFrom(settings);
   // The whole batch goes into the dashboard's selected project (validated +
-  // defaulted by resolveProjectId), not always the user's default.
-  const projectId = await resolveProjectId(db, schema, user.id, user.email, inputProjectId);
+  // defaulted by resolveWorkspace), not always the user's default.
+  const space = await resolveWorkspace(c, inputProjectId);
+  if (space === "forbidden") return c.json(VIEW_ONLY, 403);
+  const { ownerId, projectId } = space;
   let total = Number(
-    (await db.select({ n: count() }).from(links).where(eq(links.userId, user.id)))[0].n,
+    (await db.select({ n: count() }).from(links).where(eq(links.userId, ownerId)))[0].n,
   );
 
   const base = await shortOrigin(c.env);
@@ -522,7 +542,7 @@ route.post("/import", zValidator("json", bulkImportSchema), async (c) => {
         fail(i, r.destination, "Destination domain isn’t allowed");
         continue;
       }
-      const dom = await resolveLinkDomain(db, schema, user.id, r.domainId);
+      const dom = await resolveLinkDomain(db, schema, ownerId, r.domainId);
       if ("error" in dom) {
         fail(i, r.destination, dom.error);
         continue;
@@ -552,7 +572,7 @@ route.post("/import", zValidator("json", bulkImportSchema), async (c) => {
           .values({
             slug,
             destination: r.destination,
-            userId: user.id,
+            userId: ownerId,
             projectId,
             domainId,
             tags: r.tags ?? null,
@@ -638,7 +658,7 @@ route.post("/assist", zValidator("json", assistLinkSchema), async (c) => {
 // Live availability check for the custom back-half (so the editor can tell the
 // user before they submit). Registered before "/:id" so it isn't read as an id.
 route.get("/slug-check", zValidator("query", slugCheckSchema), async (c) => {
-  const { slug: rawSlug, domainId: rawDomain } = c.req.valid("query");
+  const { slug: rawSlug, domainId: rawDomain, projectId } = c.req.valid("query");
   const slug = rawSlug.trim();
   const domainId = rawDomain ?? null;
   if (!/^[a-zA-Z0-9_-]{3,32}$/.test(slug)) {
@@ -654,7 +674,10 @@ route.get("/slug-check", zValidator("query", slugCheckSchema), async (c) => {
   // A domainId must be one of the caller's own usable domains — otherwise this
   // would leak slug availability across other users' custom-domain buckets.
   if (domainId) {
-    const dom = await resolveLinkDomain(c.var.db, c.var.schema, c.var.user!.id, domainId);
+    const me = c.var.user!.id;
+    const access = await projectAccess(c.var.db, c.var.schema, projectId, me);
+    const ownerId = access && canEdit(access.role) ? access.ownerId : me;
+    const dom = await resolveLinkDomain(c.var.db, c.var.schema, ownerId, domainId);
     if ("error" in dom) return c.json({ available: false, reason: "reserved" });
   }
   // Availability is per-domain and spans live back-halves + retired aliases.
@@ -663,19 +686,20 @@ route.get("/slug-check", zValidator("query", slugCheckSchema), async (c) => {
 });
 
 route.get("/:id", async (c) => {
-  const row = await getOwnedLink(c);
-  if (!row) return c.json({ error: "Not found" }, 404);
+  const found = await linkAccess(c);
+  if (!found) return c.json(NOT_FOUND, 404);
+  const row = found.link;
   const [host, base] = await Promise.all([
     hostFor(c.var.db, c.var.schema, row.domainId),
     shortOrigin(c.env),
   ]);
-  return c.json({ link: toLinkDTO(base, row, host) });
+  return c.json({ link: toLinkDTO(base, row, host, canEdit(found.role)) });
 });
 
 // History: a link's retired back-halves (still redirecting), newest first.
 route.get("/:id/aliases", async (c) => {
-  const link = await getOwnedLink(c);
-  if (!link) return c.json({ error: "Not found" }, 404);
+  const link = (await linkAccess(c))?.link;
+  if (!link) return c.json(NOT_FOUND, 404);
   const { linkAliases, domains } = c.var.schema;
   const [rows, base] = await Promise.all([
     c.var.db
@@ -703,27 +727,19 @@ route.get("/:id/aliases", async (c) => {
 });
 
 
-// STATS (owner or admin)
+// STATS (anyone in the project, or an admin)
 route.get("/:id/stats", async (c) => {
   const id = c.req.param("id");
   if (!UUID_RE.test(id)) return c.json({ error: "Not found" }, 404);
   const user = c.var.user!;
   const { links } = c.var.schema;
 
-  const rows = await c.var.db
-    .select({
-      id: links.id,
-      userId: links.userId,
-      createdAt: links.createdAt,
-    })
-    .from(links)
-    .where(eq(links.id, id))
-    .limit(1);
-  const link = rows[0];
-  // 404 for not-found AND not-owned, so existence is never confirmed.
-  if (!link || (link.userId !== user.id && user.role !== "admin")) {
-    return c.json({ error: "Not found" }, 404);
+  let link = (await linkAccess(c))?.link;
+  if (!link && user.role === "admin") {
+    [link] = await c.var.db.select().from(links).where(eq(links.id, id)).limit(1);
   }
+  // 404 for not-found AND not-shared, so existence is never confirmed.
+  if (!link) return c.json(NOT_FOUND, 404);
 
   const useRollups =
     c.var.dialect === "sqlite" &&
@@ -742,8 +758,8 @@ route.get("/:id/stats", async (c) => {
 
 // ACTIVITY — the most recent human clicks, for the live feed on the stats page.
 route.get("/:id/activity", async (c) => {
-  const link = await getOwnedLink(c);
-  if (!link) return c.json({ error: "Not found" }, 404);
+  const link = (await linkAccess(c))?.link;
+  if (!link) return c.json(NOT_FOUND, 404);
   const { clicks } = c.var.schema;
   const rows = await c.var.db
     .select({
@@ -756,7 +772,7 @@ route.get("/:id/activity", async (c) => {
       source: clicks.source,
     })
     .from(clicks)
-    .where(and(eq(clicks.linkId, link.id), sql`${clicks.isBot} is not true`))
+    .where(and(eq(clicks.linkId, link.id), sql`${clicks.isBot} is not true`, sql`coalesce(${clicks.source}, '') <> 'tap'`))
     .orderBy(desc(clicks.createdAt))
     .limit(20);
   return c.json({
@@ -768,8 +784,8 @@ route.get("/:id/activity", async (c) => {
 // the range and capped by the admin `exportMaxRows` setting (which keeps the
 // per-request CPU within budget). Owner-only, like the activity feed.
 route.get("/:id/clicks.csv", async (c) => {
-  const link = await getOwnedLink(c);
-  if (!link) return c.json({ error: "Not found" }, 404);
+  const link = (await linkAccess(c))?.link;
+  if (!link) return c.json(NOT_FOUND, 404);
   const cap = exportMaxRowsFrom(await getAllSettings(c.var.db, c.var.schema));
   if (cap <= 0) return c.json({ error: "Export is disabled" }, 403);
 
@@ -823,16 +839,21 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
   const schema = c.var.schema;
   const { links, linkAliases } = schema;
   const user = c.var.user!;
-  const existing = await getOwnedLink(c);
-  if (!existing) return c.json({ error: "Not found" }, 404);
+  const found = await linkAccess(c);
+  if (!found) return c.json(NOT_FOUND, 404);
+  if (!canEdit(found.role)) return c.json(VIEW_ONLY, 403);
+  const existing = found.link;
 
   const input = c.req.valid("json");
+  if (input.page && !existing.page) {
+    return c.json({ error: "A normal link can’t become a link page" }, 400);
+  }
 
   // --- Editable back-half (slug) + domain. Changing either retires the old
   //     (domain, slug) to an alias so previously-shared links keep redirecting.
   let targetDomainId = existing.domainId;
   if (input.domainId !== undefined) {
-    const dom = await resolveLinkDomain(db, schema, user.id, input.domainId);
+    const dom = await resolveLinkDomain(db, schema, existing.userId, input.domainId);
     if ("error" in dom) return c.json({ error: dom.error }, 400);
     targetDomainId = input.domainId ?? null;
   }
@@ -943,7 +964,8 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
   if (input.startsAt !== undefined) patch.startsAt = input.startsAt ? new Date(input.startsAt) : null;
   if (input.maxClicks !== undefined) patch.maxClicks = input.maxClicks;
   if (input.fallbackUrl !== undefined) patch.fallbackUrl = input.fallbackUrl;
-  if (input.destination !== undefined && input.destination !== existing.destination) {
+  // A link page has no destination to edit; its placeholder stays put.
+  if (!existing.page && input.destination !== undefined && input.destination !== existing.destination) {
     patch.destination = input.destination;
     // What we knew was about the old page.
     Object.assign(patch, { healthCheckedAt: null, healthStatus: null, healthFails: 0, isDead: false });
@@ -967,7 +989,8 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
   if (input.ogImage !== undefined) {
     patch.ogImage = await resolveOgImage(c.env, existing.id, input.ogImage);
   }
-  if (input.projectId !== undefined) {
+  // Only the owner files links: a member could otherwise pull one out of reach.
+  if (input.projectId !== undefined && found.role === "owner") {
     patch.projectId = await resolveProjectId(
       db,
       schema,
@@ -976,6 +999,7 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
       input.projectId,
     );
   }
+  if (input.page !== undefined) Object.assign(patch, pageColumns(input.page));
   if (backHalfChanged) {
     patch.slug = targetSlug;
     patch.domainId = targetDomainId;
@@ -1034,15 +1058,17 @@ route.patch("/:id", zValidator("json", updateLinkSchema), async (c) => {
     shortOrigin(c.env),
   ]);
   const dto = toLinkDTO(base, row, host);
-  c.executionCtx.waitUntil(emit(c.env, user.id, "link.updated", eventData(dto)));
+  c.executionCtx.waitUntil(emit(c.env, existing.userId, "link.updated", eventData(dto)));
   return c.json({ link: dto });
 });
 
 // DELETE
 route.delete("/:id", async (c) => {
   const { links } = c.var.schema;
-  const existing = await getOwnedLink(c);
-  if (!existing) return c.json({ error: "Not found" }, 404);
+  const found = await linkAccess(c);
+  if (!found) return c.json(NOT_FOUND, 404);
+  if (!canEdit(found.role)) return c.json(VIEW_ONLY, 403);
+  const existing = found.link;
   // Clear every entry point (live + aliases) before the cascade removes them.
   await purgeLinkCache(c.env, c.var.db, c.var.schema, existing);
   await c.var.db.delete(links).where(eq(links.id, existing.id));

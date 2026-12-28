@@ -2,28 +2,29 @@ import { Link, Navigate } from "react-router-dom";
 import { ArrowRight, BarChart3, QrCode, ShieldCheck, Zap } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useConfig } from "@/lib/config";
+import { tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 
 const FEATURES = [
   {
     icon: Zap,
-    title: "Edge-fast redirects",
-    body: "Links resolve from a global edge cache, so they’re fast wherever your visitors are.",
+    title: tr("Edge-fast redirects"),
+    body: tr("Links resolve from a global edge cache, so they’re fast wherever your visitors are."),
   },
   {
     icon: BarChart3,
-    title: "Real analytics",
-    body: "Clicks, unique visitors, countries, referrers and devices — in a clean dashboard.",
+    title: tr("Real analytics"),
+    body: tr("Clicks, unique visitors, countries, referrers and devices — in a clean dashboard."),
   },
   {
     icon: QrCode,
-    title: "QR codes",
-    body: "A customizable QR for every link. Download a crisp PNG or vector SVG.",
+    title: tr("QR codes"),
+    body: tr("A customizable QR for every link. Download a crisp PNG or vector SVG."),
   },
   {
     icon: ShieldCheck,
-    title: "Private & secure",
-    body: "Account-gated, hardened sessions, and visitor IPs are hashed — never stored raw.",
+    title: tr("Private & secure"),
+    body: tr("Account-gated, hardened sessions, and visitor IPs are hashed — never stored raw."),
   },
 ];
 
@@ -35,21 +36,16 @@ export function Landing() {
   return (
     <div className="space-y-16 py-6 sm:space-y-24 sm:py-12">
       <section className="mx-auto max-w-2xl text-center">
-        <h1 className="display text-balance text-4xl sm:text-5xl">
-          Short links, backed by real numbers.
-        </h1>
+        <h1 className="display text-balance text-4xl sm:text-5xl">{tr("Short links, backed by real numbers.")}</h1>
         <p className="mx-auto mt-5 max-w-xl text-muted-foreground sm:text-lg">
-          {config.appName} turns long URLs into short, trackable links — with a QR
-          code for every one. Create an account to get started.
-        </p>
+          {tr("{0} turns long URLs into short, trackable links — with a QR code for every one. Create an account to get started.", { 0: config.appName })}</p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Button asChild size="lg">
-            <Link to="/register">
-              Get started <ArrowRight />
+            <Link to="/register">{tr("Get started")}{" "}<ArrowRight />
             </Link>
           </Button>
           <Button asChild size="lg" variant="ghost">
-            <Link to="/login">Sign in</Link>
+            <Link to="/login">{tr("Sign in")}</Link>
           </Button>
         </div>
       </section>

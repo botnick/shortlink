@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { NavLink, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { BarChart3, Globe, Link2, LineChart, Settings, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { tr } from "@/i18n";
 import { PageLoader } from "@/components/PageLoader";
 
 // Code-split each admin tab so opening the console doesn't pull in all six
@@ -26,12 +27,12 @@ const AdminSettings = lazy(() =>
 );
 
 const TABS: { to: string; label: string; icon: typeof BarChart3; end?: boolean }[] = [
-  { to: "/admin", label: "Overview", icon: BarChart3, end: true },
-  { to: "/admin/analytics", label: "Analytics", icon: LineChart },
-  { to: "/admin/links", label: "Links", icon: Link2 },
-  { to: "/admin/team", label: "Team", icon: Users },
-  { to: "/admin/domains", label: "Domains", icon: Globe },
-  { to: "/admin/settings", label: "Settings", icon: Settings },
+  { to: "/admin", label: tr("Overview"), icon: BarChart3, end: true },
+  { to: "/admin/analytics", label: tr("Analytics"), icon: LineChart },
+  { to: "/admin/links", label: tr("Links"), icon: Link2 },
+  { to: "/admin/team", label: tr("Team"), icon: Users },
+  { to: "/admin/domains", label: tr("Domains"), icon: Globe },
+  { to: "/admin/settings", label: tr("Settings"), icon: Settings },
 ];
 
 /** Links tab — reads an optional ?user filter (set from the Team tab) and remounts
@@ -54,10 +55,8 @@ export function Admin() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="display text-3xl">Admin</h1>
-        <p className="text-sm text-muted-foreground">
-          Monitor activity, manage every link and member, and configure the app.
-        </p>
+        <h1 className="display text-3xl">{tr("Admin")}</h1>
+        <p className="text-sm text-muted-foreground">{tr("Monitor activity, manage every link and member, and configure the app.")}</p>
       </div>
 
       <div className="grid grid-cols-3 gap-1 rounded-lg border bg-card p-1 sm:flex">

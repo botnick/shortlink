@@ -7,6 +7,7 @@ import type { AdminDomainDTO, AdminDomainListDTO } from "@shared/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { tr, trx } from "@/i18n";
 import { useConfirm } from "@/components/ConfirmProvider";
 
 export function AdminDomains() {
@@ -28,20 +29,20 @@ export function AdminDomains() {
       list.patchItem((x) => x.id === d.id, (x) => ({ ...x, status }));
       toast.success(
         status === "verified" || status === "active"
-          ? "Domain verified"
-          : `Still ${status}`,
+          ? tr("Domain verified")
+          : tr("Still {0}", { 0: status }),
       );
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Check failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Check failed"));
     }
   }
 
   async function remove(d: AdminDomainDTO) {
     if (
       !(await confirm({
-        title: `Remove ${d.hostname}?`,
-        description: `Owned by ${d.ownerEmail}.`,
-        confirmLabel: "Remove",
+        title: tr("Remove {0}?", { 0: d.hostname }),
+        description: tr("Owned by {0}.", { 0: d.ownerEmail }),
+        confirmLabel: tr("Remove"),
         destructive: true,
       }))
     )
@@ -49,9 +50,9 @@ export function AdminDomains() {
     try {
       await api.delete(`/admin/domains/${d.id}`);
       list.removeItem((x) => x.id === d.id);
-      toast.success("Domain removed");
+      toast.success(tr("Domain removed"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Delete failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Delete failed"));
     }
   }
 
@@ -63,28 +64,25 @@ export function AdminDomains() {
           <input
             value={list.query}
             onChange={(e) => list.setQuery(e.target.value)}
-            placeholder="Search hostname or owner…"
+            placeholder={tr("Search hostname or owner…")}
             className="h-10 w-full rounded-lg border bg-background pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
         {list.total !== undefined && (
           <span className="text-sm text-muted-foreground">
-            {list.total.toLocaleString()} domain{list.total === 1 ? "" : "s"}
+            {tr("{0} domain{1}", { 0: list.total.toLocaleString(), 1: list.total === 1 ? "" : "s" })}
           </span>
         )}
       </div>
 
-      <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        Members add and verify ownership themselves. To make a verified domain live, connect
-        it as a free <strong>Workers Custom Domain</strong> in Cloudflare (one step per domain).
-      </p>
+      <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{trx("Members add and verify ownership themselves. To make a verified domain live, connect it as a free {0} in Cloudflare (one step per domain).", { 0: <strong>{tr("Workers Custom Domain")}</strong> })}</p>
 
       {list.loading ? (
         <div className="space-y-2">
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}
         </div>
       ) : list.items.length === 0 ? (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">No domains yet.</p>
+        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">{tr("No domains yet.")}</p>
       ) : (
         <ul className="space-y-2">
           {list.items.map((d) => (
@@ -93,23 +91,21 @@ export function AdminDomains() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium">{d.hostname}</span>
                   {d.status === "active" ? (
-                    <Badge variant="success"><CheckCircle2 className="size-3.5" /> Live</Badge>
+                    <Badge variant="success"><CheckCircle2 className="size-3.5" />{" "}{tr("Live")}</Badge>
                   ) : d.status === "verified" ? (
-                    <Badge variant="success"><CheckCircle2 className="size-3.5" /> Verified</Badge>
+                    <Badge variant="success"><CheckCircle2 className="size-3.5" />{" "}{tr("Verified")}</Badge>
                   ) : (
-                    <Badge variant="muted">Pending</Badge>
+                    <Badge variant="muted">{tr("Pending")}</Badge>
                   )}
                 </div>
                 <div className="mt-1 truncate text-xs text-muted-foreground">
-                  {d.ownerEmail} · added {formatDate(d.createdAt)}
+                  {tr("{0} · added {1}", { 0: d.ownerEmail, 1: formatDate(d.createdAt) })}
                 </div>
               </div>
               {d.status !== "active" && (
-                <Button variant="outline" size="sm" onClick={() => check(d)}>
-                  Check
-                </Button>
+                <Button variant="outline" size="sm" onClick={() => check(d)}>{tr("Check")}</Button>
               )}
-              <Button variant="ghost" size="icon" onClick={() => remove(d)} aria-label="Remove domain" title="Remove domain"><Trash2 /></Button>
+              <Button variant="ghost" size="icon" onClick={() => remove(d)} aria-label={tr("Remove domain")} title={tr("Remove domain")}><Trash2 /></Button>
             </li>
           ))}
         </ul>
@@ -118,7 +114,7 @@ export function AdminDomains() {
       {list.hasMore && (
         <div className="flex justify-center">
           <Button variant="outline" onClick={list.loadMore} disabled={list.loadingMore}>
-            {list.loadingMore ? "Loading…" : "Load more"}
+            {list.loadingMore ? tr("Loading…") : tr("Load more")}
           </Button>
         </div>
       )}

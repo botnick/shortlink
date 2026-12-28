@@ -1,6 +1,7 @@
 import { Check, QrCode } from "lucide-react";
 import { CopyRow } from "@/components/link-editor/CopyRow";
 import { QrCard } from "@/components/link-editor/QrCard";
+import { tr } from "@/i18n";
 import type { LinkEditorForm } from "./useLinkEditorForm";
 
 /** The sticky right-hand rail: the live short link, the link-unfurl preview, and
@@ -23,10 +24,10 @@ export function PreviewRail({ form }: { form: LinkEditorForm }) {
   return (
     <aside className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-6 lg:h-fit">
       <section className="space-y-3 rounded-2xl border bg-card p-4">
-        <span className="text-xs font-medium text-muted-foreground">Your short link</span>
-        <CopyRow value={shortUrlText} label="Copy short link" />
+        <span className="text-xs font-medium text-muted-foreground">{tr("Your short link")}</span>
+        <CopyRow value={shortUrlText} label={tr("Copy short link")} />
         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>Character count</span>
+          <span>{tr("Character count")}</span>
           <span className="flex items-center gap-1 font-medium text-foreground/70">
             {shortUrlText.length}
             {/^[a-zA-Z0-9_-]{3,32}$/.test(aliasOrSlug) && (
@@ -38,22 +39,20 @@ export function PreviewRail({ form }: { form: LinkEditorForm }) {
 
       <section className="space-y-3 rounded-2xl border bg-card p-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-muted-foreground">Link preview</span>
+          <span className="text-xs font-medium text-muted-foreground">{tr("Link preview")}</span>
           <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
             {previewMode === "off"
-              ? "Plain link"
+              ? tr("Plain link")
               : previewMode === "destination"
-                ? "From page"
-                : "Custom card"}
+                ? tr("From page")
+                : tr("Custom card")}
           </span>
         </div>
 
         {previewMode === "off" ? (
           <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3">
             <div className="truncate text-sm font-medium text-sky-600">{shortUrlText}</div>
-            <p className="text-[11px] text-muted-foreground">
-              No preview card — shares as a plain link.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("No preview card — shares as a plain link.")}</p>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -81,7 +80,7 @@ export function PreviewRail({ form }: { form: LinkEditorForm }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[11px] text-muted-foreground">{shortHost}</div>
                 <div className="line-clamp-2 text-[13px] font-medium leading-snug">
-                  {pvTitle || (destLoading ? "Loading…" : "Add a title")}
+                  {pvTitle || (destLoading ? tr("Loading…") : tr("Add a title"))}
                 </div>
                 {pvDesc ? (
                   <div className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
@@ -103,13 +102,11 @@ export function PreviewRail({ form }: { form: LinkEditorForm }) {
         />
       ) : (
         <section className="space-y-3 rounded-2xl border bg-card p-4">
-          <span className="text-xs font-medium text-muted-foreground">QR code</span>
+          <span className="text-xs font-medium text-muted-foreground">{tr("QR code")}</span>
           <div className="mx-auto flex size-32 items-center justify-center rounded-lg border border-dashed">
             <QrCode className="size-7 text-muted-foreground/60" />
           </div>
-          <p className="text-center text-[11px] text-muted-foreground">
-            Generated after you create the link
-          </p>
+          <p className="text-center text-[11px] text-muted-foreground">{tr("Generated after you create the link")}</p>
         </section>
       )}
     </aside>

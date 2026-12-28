@@ -15,6 +15,7 @@ import {
   DEFAULT_OG_FONT,
   DEFAULT_OG_TEMPLATE,
 } from "@shared/defaults";
+import { tr } from "@/i18n";
 import { api } from "./api";
 
 const DEFAULT: AppConfigDTO = {
@@ -40,6 +41,7 @@ const DEFAULT: AppConfigDTO = {
   challengeMode: "disabled",
   powDifficulty: 0,
   brandCopy: DEFAULT_BRAND_COPY,
+  passwordResetEnabled: false,
   safetyInterstitial: false,
 };
 
@@ -149,6 +151,6 @@ export function useShortHost(): string {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useConfig(): ConfigState {
   const ctx = useContext(ConfigContext);
-  if (!ctx) throw new Error("useConfig must be used within a ConfigProvider");
+  if (!ctx) throw new Error(tr("useConfig must be used within a ConfigProvider"));
   return ctx;
 }

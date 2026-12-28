@@ -3,6 +3,7 @@ import { RegistrationCard } from "./settings/RegistrationCard";
 import { BrandingCard } from "./settings/BrandingCard";
 import { BrandPagesCard } from "./settings/BrandPagesCard";
 import { SocialCard } from "./settings/SocialCard";
+import { EmailCard } from "./settings/EmailCard";
 import { LimitsCard } from "./settings/LimitsCard";
 import { HumanCheckCard } from "./settings/HumanCheckCard";
 import { CustomDomainsCard } from "./settings/CustomDomainsCard";
@@ -18,6 +19,7 @@ export function AdminSettings() {
   return (
     <div className="space-y-6">
       <RegistrationCard {...cardProps} />
+      <EmailCard {...cardProps} />
       <BrandingCard {...cardProps} />
       <BrandPagesCard {...cardProps} />
       <SocialCard {...cardProps} />

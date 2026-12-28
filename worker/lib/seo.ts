@@ -183,6 +183,11 @@ export function injectSeo(html: Response, b: SeoBundle, path = "/"): Response {
         el.setAttribute("href", favicon);
       },
     })
+    .on('link[rel="apple-touch-icon"]', {
+      element(el) {
+        if (b.logo) el.setAttribute("href", favicon);
+      },
+    })
     .on("head", {
       element(el) {
         el.append(head, { html: true });
@@ -228,6 +233,34 @@ export async function serveBrandImage(
     headers: {
       "content-type": m[1],
       "cache-control": "public, max-age=3600",
+    },
+  });
+}
+
+/** Lets phones install the dashboard, under this instance's own name and logo.
+ *  Android also lists it as a share target: sharing a link opens the editor. */
+export function webManifest(b: SeoBundle): string {
+  const logo = b.logo ? (b.logo.startsWith("http") ? b.logo : "/icon") : "";
+  return JSON.stringify({
+    id: "/dashboard",
+    name: b.appName,
+    short_name: b.appName.slice(0, 12).trim(),
+    start_url: "/dashboard",
+    scope: "/",
+    display: "standalone",
+    background_color: "#ffffff",
+    theme_color: b.brandColor,
+    icons: [
+      ...(logo ? [{ src: logo, sizes: "any" }] : []),
+      { src: "/app-icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/app-icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/app-icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+    share_target: {
+      action: "/dashboard/links/new",
+      method: "GET",
+      enctype: "application/x-www-form-urlencoded",
+      params: { title: "title", text: "text", url: "url" },
     },
   });
 }

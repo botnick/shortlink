@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsCard } from "./SettingsCard";
+import { tr, trx } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 export function CustomDomainsCard({
@@ -22,12 +23,9 @@ export function CustomDomainsCard({
 }) {
   return (
     <SettingsCard
-      title="Custom domains"
+      title={tr("Custom domains")}
       description={
-        <>
-          Optional. Add Cloudflare for SaaS credentials and members’ domains connect
-          automatically (CNAME + TLS). Leave blank for free DNS-verify only.
-        </>
+        <>{tr("Optional. Add Cloudflare for SaaS credentials and members’ domains connect automatically (CNAME + TLS). Leave blank for free DNS-verify only.")}</>
       }
       loading={loading}
       skeleton={<Skeleton className="h-9 w-full" />}
@@ -53,9 +51,9 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
     try {
       await api.post("/admin/cache/purge");
       await refreshConfig();
-      toast.success("Cache cleared — the public site reflects your changes now");
+      toast.success(tr("Cache cleared — the public site reflects your changes now"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't clear cache");
+      toast.error(err instanceof ApiError ? err.message : tr("Couldn't clear cache"));
     } finally {
       setPurging(false);
     }
@@ -76,9 +74,9 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
       const updated = await patch(body, { refreshConfig: false });
       setCfConfigured(updated.cfConfigured);
       setCfToken("");
-      toast.success("Custom domain settings saved");
+      toast.success(tr("Custom domain settings saved"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -87,10 +85,9 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
   return (
     <form onSubmit={save} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="cfToken">
-          Cloudflare API token{" "}
+        <Label htmlFor="cfToken">{tr("Cloudflare API token")}{" "}
           {cfConfigured && (
-            <span className="font-normal text-emerald-600">· configured</span>
+            <span className="font-normal text-emerald-600">{tr("· configured")}</span>
           )}
         </Label>
         <Input
@@ -98,23 +95,22 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
           type="password"
           value={cfToken}
           onChange={(e) => setCfToken(e.target.value)}
-          placeholder={cfConfigured ? "•••••••• (leave blank to keep)" : "Token with SSL & Certificates: Edit"}
+          placeholder={cfConfigured ? tr("•••••••• (leave blank to keep)") : tr("Token with SSL & Certificates: Edit")}
           autoComplete="off"
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="cfZone">Zone ID</Label>
-        <Input id="cfZone" value={cfZoneId} onChange={(e) => setCfZoneId(e.target.value)} placeholder="your Cloudflare zone id" />
+        <Label htmlFor="cfZone">{tr("Zone ID")}</Label>
+        <Input id="cfZone" value={cfZoneId} onChange={(e) => setCfZoneId(e.target.value)} placeholder={tr("your Cloudflare zone id")} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="cfFallback">
-          Fallback host{" "}
-          <span className="font-normal text-muted-foreground">(optional — members CNAME to this)</span>
+        <Label htmlFor="cfFallback">{tr("Fallback host")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(optional — members CNAME to this)")}</span>
         </Label>
-        <Input id="cfFallback" value={cfFallbackHost} onChange={(e) => setCfFallbackHost(e.target.value)} placeholder="defaults to this app's domain" />
+        <Input id="cfFallback" value={cfFallbackHost} onChange={(e) => setCfFallbackHost(e.target.value)} placeholder={tr("defaults to this app's domain")} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="maxCustomHostnames">Max custom hostnames (cost cap)</Label>
+        <Label htmlFor="maxCustomHostnames">{tr("Max custom hostnames (cost cap)")}</Label>
         <div className="flex items-center gap-2">
           <Input
             id="maxCustomHostnames"
@@ -127,28 +123,17 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
             }
             className="w-24"
           />
-          <span className="text-sm text-muted-foreground">
-            total SaaS hostnames (0 = unlimited)
-          </span>
+          <span className="text-sm text-muted-foreground">{tr("total SaaS hostnames (0 = unlimited)")}</span>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Cloudflare for SaaS includes 100 free custom hostnames, then bills per hostname.
-          Adding a domain is blocked once this many exist. Default 95 (a safe buffer).
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("Cloudflare for SaaS includes 100 free custom hostnames, then bills per hostname. Adding a domain is blocked once this many exist. Default 95 (a safe buffer).")}</p>
         {initial.customHostnameUsage && (
-          <p className="text-xs">
-            In use now:{" "}
-            <span className="font-medium">{initial.customHostnameUsage.total}</span> custom
-            hostname{initial.customHostnameUsage.total === 1 ? "" : "s"}{" "}
-            <span className="text-muted-foreground">
-              · {initial.customHostnameUsage.active} active ·{" "}
-              {initial.customHostnameUsage.pending} pending
-            </span>
+          <p className="text-xs">{trx("In use now: {0} custom hostname{1}", { 0: <span className="font-medium">{initial.customHostnameUsage.total}</span>, 1: initial.customHostnameUsage.total === 1 ? "" : "s" })}{" "}
+            <span className="text-muted-foreground">{tr("· {0} active · {1} pending", { 0: initial.customHostnameUsage.active, 1: initial.customHostnameUsage.pending })}</span>
           </p>
         )}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="unverifiedDays">Auto-remove unverified domains</Label>
+        <Label htmlFor="unverifiedDays">{tr("Auto-remove unverified domains")}</Label>
         <div className="flex items-center gap-2">
           <Input
             id="unverifiedDays"
@@ -161,18 +146,12 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
             }
             className="w-24"
           />
-          <span className="text-sm text-muted-foreground">
-            days after they're added (0 = never)
-          </span>
+          <span className="text-sm text-muted-foreground">{tr("days after they're added (0 = never)")}</span>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Members see a countdown on the domain before it's removed.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("Members see a countdown on the domain before it's removed.")}</p>
       </div>
       <Button type="submit" disabled={saving}>
-        {saving && <Loader2 className="animate-spin" />}
-        Save
-      </Button>
+        {saving && <Loader2 className="animate-spin" />}{tr("Save")}</Button>
       <div className="space-y-2 border-t pt-4">
         <Button
           type="button"
@@ -180,14 +159,8 @@ function CustomDomainsForm({ initial, patch }: { initial: SettingsDTO; patch: Se
           onClick={clearCache}
           disabled={purging}
         >
-          {purging && <Loader2 className="animate-spin" />}
-          Clear cached config &amp; SEO
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          Forces the public site to refresh branding, social (OG) tags and the app
-          origin immediately — otherwise the KV cache updates within ~1 hour. Use
-          after changing your domain or branding.
-        </p>
+          {purging && <Loader2 className="animate-spin" />}{tr("Clear cached config & SEO")}</Button>
+        <p className="text-xs text-muted-foreground">{tr("Forces the public site to refresh branding, social (OG) tags and the app origin immediately — otherwise the KV cache updates within ~1 hour. Use after changing your domain or branding.")}</p>
       </div>
     </form>
   );

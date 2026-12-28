@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { BrandMark } from "@/components/Logo";
+import { tr } from "@/i18n";
 import { ColorPicker } from "@/components/ColorPicker";
 
 export function Setup() {
@@ -41,7 +42,7 @@ export function Setup() {
     e.preventDefault();
     if (submittingRef.current) return;
     if (password !== confirm) {
-      toast.error("Passwords don't match");
+      toast.error(tr("Passwords don't match"));
       return;
     }
     submittingRef.current = true;
@@ -56,10 +57,10 @@ export function Setup() {
         registrationEnabled,
       });
       await Promise.all([refreshConfig(), refreshAuth()]);
-      toast.success("Setup complete — welcome!");
+      toast.success(tr("Setup complete — welcome!"));
       navigate("/dashboard");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Setup failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Setup failed"));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -70,40 +71,35 @@ export function Setup() {
     <div className="mx-auto max-w-lg py-8">
       <div className="mb-6 flex flex-col items-center text-center">
         <BrandMark className="size-12 text-xl" />
-        <h1 className="display mt-3 text-3xl sm:text-4xl">
-          Welcome — let’s get set up
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Create your admin account and configure the basics. This runs only once.
-        </p>
+        <h1 className="display mt-3 text-3xl sm:text-4xl">{tr("Welcome — let’s get set up")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{tr("Create your admin account and configure the basics. This runs only once.")}</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">First-run setup</CardTitle>
+          <CardTitle className="text-base">{tr("First-run setup")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="token">Setup token</Label>
+              <Label htmlFor="token">{tr("Setup token")}</Label>
               <Input
                 id="token"
                 type="password"
                 required
                 autoFocus
-                placeholder="The SETUP_TOKEN you configured"
+                placeholder={tr("The SETUP_TOKEN you configured")}
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
-                Set on the server via <code>wrangler secret put SETUP_TOKEN</code>.
+              <p className="text-xs text-muted-foreground">{tr("Set on the server via")}{" "}<code>wrangler secret put SETUP_TOKEN</code>.
               </p>
             </div>
 
             <div className="space-y-4 border-t pt-4">
-              <p className="text-sm font-medium">Application</p>
+              <p className="text-sm font-medium">{tr("Application")}</p>
               <div className="space-y-2">
-                <Label htmlFor="appName">App name</Label>
+                <Label htmlFor="appName">{tr("App name")}</Label>
                 <Input
                   id="appName"
                   required
@@ -112,15 +108,15 @@ export function Setup() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="brandColor">Brand color</Label>
+                <Label htmlFor="brandColor">{tr("Brand color")}</Label>
                 <ColorPicker value={brandColor} onChange={setBrandColor} />
               </div>
             </div>
 
             <div className="space-y-4 border-t pt-4">
-              <p className="text-sm font-medium">Admin account</p>
+              <p className="text-sm font-medium">{tr("Admin account")}</p>
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">{tr("Email")}</Label>
                 <Input
                   id="email"
                   type="email"
@@ -132,7 +128,7 @@ export function Setup() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="password">{tr("Password")}</Label>
                   <Input
                     id="password"
                     type="password"
@@ -144,7 +140,7 @@ export function Setup() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="confirm">Confirm</Label>
+                  <Label htmlFor="confirm">{tr("Confirm")}</Label>
                   <Input
                     id="confirm"
                     type="password"
@@ -160,12 +156,8 @@ export function Setup() {
 
             <label className="flex cursor-pointer items-center justify-between gap-4 border-t pt-4">
               <span>
-                <span className="block text-sm font-medium">
-                  Allow public sign-ups
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  You can change this later in Admin.
-                </span>
+                <span className="block text-sm font-medium">{tr("Allow public sign-ups")}</span>
+                <span className="block text-xs text-muted-foreground">{tr("You can change this later in Admin.")}</span>
               </span>
               <Switch
                 checked={registrationEnabled}
@@ -174,9 +166,7 @@ export function Setup() {
             </label>
 
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? <Loader2 className="animate-spin" /> : <Rocket />}
-              Complete setup
-            </Button>
+              {submitting ? <Loader2 className="animate-spin" /> : <Rocket />}{tr("Complete setup")}</Button>
           </form>
         </CardContent>
       </Card>

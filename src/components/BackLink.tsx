@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
+import { tr } from "@/i18n";
 import { ArrowLeft } from "lucide-react";
 
 /** The one standard "back" link used across pages (arrow + label, muted). */
-export function BackLink({ to, label = "Back" }: { to: string; label?: string }) {
+export function BackLink({ to, label = tr("Back") }: { to: string; label?: string }) {
   return (
     <Link
       to={to}

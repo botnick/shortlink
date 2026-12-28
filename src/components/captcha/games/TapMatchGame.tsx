@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SceneObject, TapMatchPayload } from "@shared/captcha";
 import { HitArea, ShapeGlyph, useGameSurface } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 /** "Tap the star" — one tap (or Tab + Enter). */
@@ -25,7 +26,7 @@ export function TapMatchGame({ game, rec, disabled, onAnswer }: GameProps) {
           <HitArea
             key={o.id}
             obj={o}
-            label="game piece"
+            label={tr("game piece")}
             disabled={disabled}
             focused={focusedId === o.id}
             onFocusChange={(f) => setFocusedId(f ? o.id : null)}

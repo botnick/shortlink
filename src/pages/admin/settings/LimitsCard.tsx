@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SettingsCard } from "./SettingsCard";
+import { tr } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 const toLines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -23,8 +24,8 @@ export function LimitsCard({
 }) {
   return (
     <SettingsCard
-      title="Limits & safety"
-      description="Guardrails applied when members create links."
+      title={tr("Limits & safety")}
+      description={tr("Guardrails applied when members create links.")}
       loading={loading}
     >
       {settings && <LimitsForm initial={settings} patch={patch} />}
@@ -52,6 +53,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
   const [linkHealthEnabled, setLinkHealthEnabled] = useState(initial.linkHealthEnabled ?? false);
   const [webhooksEnabled, setWebhooksEnabled] = useState(initial.webhooksEnabled ?? true);
   const [maxWebhooks, setMaxWebhooks] = useState(initial.maxWebhooksPerUser ?? 5);
+  const [maxProjectMembers, setMaxProjectMembers] = useState(initial.maxProjectMembers ?? 10);
   const [saving, setSaving] = useState(false);
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -77,11 +79,12 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
         exportMaxRows: Math.max(0, Math.floor(exportMaxRows) || 0),
         linkHealthEnabled,
         webhooksEnabled,
+        maxProjectMembers: Math.min(100, Math.max(0, Math.floor(maxProjectMembers) || 0)),
         maxWebhooksPerUser: Math.min(20, Math.max(1, Math.floor(maxWebhooks) || 5)),
       });
-      toast.success("Limits saved");
+      toast.success(tr("Limits saved"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -90,40 +93,41 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
   return (
     <form onSubmit={save} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="blocked">
-          Blocked destination domains{" "}
-          <span className="font-normal text-muted-foreground">(one per line)</span>
+        <Label htmlFor="blocked">{tr("Blocked destination domains")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(one per line)")}</span>
         </Label>
         <textarea
           id="blocked"
           rows={3}
           value={blockedDomains}
           onChange={(e) => setBlockedDomains(e.target.value)}
-          placeholder={"malware.example\nspam.test"}
+          placeholder={tr("malware.example\nspam.test")}
           className="w-full rounded-lg border bg-transparent px-3 py-2 font-mono text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
-        <p className="text-xs text-muted-foreground">
-          Links pointing to these domains (or their subdomains) are rejected.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("Links pointing to these domains (or their subdomains) are rejected.")}</p>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="reserved">
-          Reserved aliases{" "}
-          <span className="font-normal text-muted-foreground">(one per line)</span>
+        <Label htmlFor="reserved">{tr("Reserved aliases")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(one per line)")}</span>
         </Label>
         <textarea
           id="reserved"
           rows={3}
           value={extraReserved}
           onChange={(e) => setExtraReserved(e.target.value)}
-          placeholder={"pricing\nblog"}
+          placeholder={tr("pricing\nblog")}
           className="w-full rounded-lg border bg-transparent px-3 py-2 font-mono text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="maxLinks">
-          Max links per member{" "}
-          <span className="font-normal text-muted-foreground">(0 = unlimited)</span>
+        <Label htmlFor="maxProjectMembers">{tr("People per shared project")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(0 = sharing off)")}</span>
+        </Label>
+        <Input id="maxProjectMembers" type="number" min={0} max={100} value={maxProjectMembers} onChange={(e) => setMaxProjectMembers(Number(e.target.value))} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="maxLinks">{tr("Max links per member")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(0 = unlimited)")}</span>
         </Label>
         <Input
           id="maxLinks"
@@ -135,8 +139,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="slugLength">
-          Random back-half length{" "}
+        <Label htmlFor="slugLength">{tr("Random back-half length")}{" "}
           <span className="font-normal text-muted-foreground">(3–32)</span>
         </Label>
         <Input
@@ -148,20 +151,15 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
           onChange={(e) => setSlugLength(Number(e.target.value))}
           className="max-w-[12rem]"
         />
-        <p className="text-[11px] text-muted-foreground">
-          Used for auto-generated links (no custom back-half), imports and the
-          editor’s “Shortest” suggestion.
-        </p>
+        <p className="text-[11px] text-muted-foreground">{tr("Used for auto-generated links (no custom back-half), imports and the editor’s “Shortest” suggestion.")}</p>
       </div>
 
       <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
-        <p className="text-sm font-medium">Abuse limits</p>
-        <p className="-mt-2 text-xs text-muted-foreground">
-          Guardrails against spam and brute force. 0 turns a limit off.
-        </p>
+        <p className="text-sm font-medium">{tr("Abuse limits")}</p>
+        <p className="-mt-2 text-xs text-muted-foreground">{tr("Guardrails against spam and brute force. 0 turns a limit off.")}</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="maxAliases">Back-half changes per link</Label>
+            <Label htmlFor="maxAliases">{tr("Back-half changes per link")}</Label>
             <Input
               id="maxAliases"
               type="number"
@@ -169,13 +167,10 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
               value={maxAliases}
               onChange={(e) => setMaxAliases(Number(e.target.value))}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Old back-halves keep working; this caps how many times one link
-              can change.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("Old back-halves keep working; this caps how many times one link can change.")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="maxDomains">Custom domains per member</Label>
+            <Label htmlFor="maxDomains">{tr("Custom domains per member")}</Label>
             <Input
               id="maxDomains"
               type="number"
@@ -185,7 +180,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="authRate">Login attempts / 15 min / IP</Label>
+            <Label htmlFor="authRate">{tr("Login attempts / 15 min / IP")}</Label>
             <Input
               id="authRate"
               type="number"
@@ -195,7 +190,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="createRate">New links / hour / member</Label>
+            <Label htmlFor="createRate">{tr("New links / hour / member")}</Label>
             <Input
               id="createRate"
               type="number"
@@ -205,7 +200,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="holdDays">Closed-account hold (days)</Label>
+            <Label htmlFor="holdDays">{tr("Closed-account hold (days)")}</Label>
             <Input
               id="holdDays"
               type="number"
@@ -213,12 +208,10 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
               value={accountHoldDays}
               onChange={(e) => setAccountHoldDays(Number(e.target.value))}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Deleted accounts are kept (disabled) this long before being purged.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("Deleted accounts are kept (disabled) this long before being purged.")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="blockDays">Email re-signup block (days)</Label>
+            <Label htmlFor="blockDays">{tr("Email re-signup block (days)")}</Label>
             <Input
               id="blockDays"
               type="number"
@@ -226,12 +219,10 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
               value={emailBlockDays}
               onChange={(e) => setEmailBlockDays(Number(e.target.value))}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Extra days after the purge before that email can register again.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("Extra days after the purge before that email can register again.")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="clicksRetention">Click history retention (days)</Label>
+            <Label htmlFor="clicksRetention">{tr("Click history retention (days)")}</Label>
             <Input
               id="clicksRetention"
               type="number"
@@ -240,13 +231,10 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
               value={clicksRetentionDays}
               onChange={(e) => setClicksRetentionDays(Number(e.target.value))}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Purge raw click rows older than this (0 = keep forever). Per-link
-              totals are kept regardless; only old breakdowns/timeline are trimmed.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("Purge raw click rows older than this (0 = keep forever). Per-link totals are kept regardless; only old breakdowns/timeline are trimmed.")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="exportMaxRows">Analytics export row cap</Label>
+            <Label htmlFor="exportMaxRows">{tr("Analytics export row cap")}</Label>
             <Input
               id="exportMaxRows"
               type="number"
@@ -255,10 +243,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
               value={exportMaxRows}
               onChange={(e) => setExportMaxRows(Number(e.target.value))}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Max rows one CSV export returns (0 = disable export). The 10,000
-              default fits the Workers free CPU budget; raise it only on a paid plan.
-            </p>
+            <p className="text-[11px] text-muted-foreground">{tr("Max rows one CSV export returns (0 = disable export). The 10,000 default fits the Workers free CPU budget; raise it only on a paid plan.")}</p>
           </div>
         </div>
       </div>
@@ -266,22 +251,20 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
       <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium">Public API</p>
-            <p className="text-xs text-muted-foreground">
-              Programmatic access with bearer API keys (/api/v1).
-            </p>
+            <p className="text-sm font-medium">{tr("Public API")}</p>
+            <p className="text-xs text-muted-foreground">{tr("Programmatic access with bearer API keys (/api/v1).")}</p>
           </div>
           <Switch
             checked={apiEnabled}
             onCheckedChange={setApiEnabled}
-            aria-label="Enable the public API"
+            aria-label={tr("Enable the public API")}
           />
         </div>
         {apiEnabled && (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="apiRate">Requests / minute / key</Label>
+                <Label htmlFor="apiRate">{tr("Requests / minute / key")}</Label>
                 <Input
                   id="apiRate"
                   type="number"
@@ -291,7 +274,7 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="maxKeys">API keys per member</Label>
+                <Label htmlFor="maxKeys">{tr("API keys per member")}</Label>
                 <Input
                   id="maxKeys"
                   type="number"
@@ -303,15 +286,13 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
             </div>
             <div className="flex items-center justify-between gap-3 border-t pt-3">
               <div>
-                <p className="text-sm font-medium">MCP server</p>
-                <p className="text-xs text-muted-foreground">
-                  Lets AI agents (Claude, etc.) manage links at /mcp using API keys.
-                </p>
+                <p className="text-sm font-medium">{tr("MCP server")}</p>
+                <p className="text-xs text-muted-foreground">{tr("Lets AI agents (Claude, etc.) manage links at /mcp using API keys.")}</p>
               </div>
               <Switch
                 checked={mcpEnabled}
                 onCheckedChange={setMcpEnabled}
-                aria-label="Enable the MCP server"
+                aria-label={tr("Enable the MCP server")}
               />
             </div>
           </>
@@ -321,35 +302,28 @@ function LimitsForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
       <div className="space-y-3 rounded-lg border p-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium">Dead-link check</p>
-            <p className="text-xs text-muted-foreground">
-              Visits link destinations about once a day (15 links an hour) and marks the
-              ones that stopped working. Pages that only refuse robots are left alone.
-            </p>
+            <p className="text-sm font-medium">{tr("Dead-link check")}</p>
+            <p className="text-xs text-muted-foreground">{tr("Visits link destinations about once a day (15 links an hour) and marks the ones that stopped working. Pages that only refuse robots are left alone.")}</p>
           </div>
-          <Switch checked={linkHealthEnabled} onCheckedChange={setLinkHealthEnabled} aria-label="Enable the dead-link check" />
+          <Switch checked={linkHealthEnabled} onCheckedChange={setLinkHealthEnabled} aria-label={tr("Enable the dead-link check")} />
         </div>
         <div className="flex items-center justify-between gap-3 border-t pt-3">
           <div>
-            <p className="text-sm font-medium">Webhooks</p>
-            <p className="text-xs text-muted-foreground">
-              Lets members send link events to Discord or their own server.
-            </p>
+            <p className="text-sm font-medium">{tr("Webhooks")}</p>
+            <p className="text-xs text-muted-foreground">{tr("Lets members send link events to Discord or their own server.")}</p>
           </div>
-          <Switch checked={webhooksEnabled} onCheckedChange={setWebhooksEnabled} aria-label="Enable webhooks" />
+          <Switch checked={webhooksEnabled} onCheckedChange={setWebhooksEnabled} aria-label={tr("Enable webhooks")} />
         </div>
         {webhooksEnabled && (
           <div className="space-y-1.5">
-            <Label htmlFor="maxWebhooks">Max webhooks per member</Label>
+            <Label htmlFor="maxWebhooks">{tr("Max webhooks per member")}</Label>
             <Input id="maxWebhooks" type="number" min={1} max={20} value={maxWebhooks} onChange={(e) => setMaxWebhooks(Number(e.target.value))} />
           </div>
         )}
       </div>
 
       <Button type="submit" disabled={saving}>
-        {saving && <Loader2 className="animate-spin" />}
-        Save
-      </Button>
+        {saving && <Loader2 className="animate-spin" />}{tr("Save")}</Button>
     </form>
   );
 }

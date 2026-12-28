@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { tr } from "@/i18n";
 import { Button } from "@/components/ui/button";
 
 type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> };
@@ -76,7 +77,7 @@ function PickerBody({
           <button
             type="button"
             onClick={pickFromScreen}
-            title="Pick a color from the screen"
+            title={tr("Pick a color from the screen")}
             className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border hover:bg-accent"
           >
             <Pipette className="size-4" />
@@ -148,12 +149,10 @@ export function ColorPicker({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-w-xs gap-4">
         <DialogHeader>
-          <DialogTitle className="text-base">Pick a color</DialogTitle>
+          <DialogTitle className="text-base">{tr("Pick a color")}</DialogTitle>
         </DialogHeader>
         <PickerBody value={value} onChange={onChange} presets={presets} />
-        <Button className="w-full" onClick={() => setOpen(false)}>
-          Done
-        </Button>
+        <Button className="w-full" onClick={() => setOpen(false)}>{tr("Done")}</Button>
       </DialogContent>
     </Dialog>
   );

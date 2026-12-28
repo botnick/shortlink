@@ -15,6 +15,7 @@ import { formatNumber } from "@/lib/format";
 import type { AdminOverviewDTO } from "@shared/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { tr } from "@/i18n";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const BRAND = "var(--color-primary)";
@@ -60,23 +61,23 @@ export function AdminOverview() {
     api
       .get<AdminOverviewDTO>("/admin/overview")
       .then(setData)
-      .catch(() => toast.error("Couldn't load the overview"))
+      .catch(() => toast.error(tr("Couldn't load the overview")))
       .finally(() => setLoading(false));
   }, []);
 
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={<Link2 className="size-5" />} label="Links" value={data?.totals.links} sub={data ? `${formatNumber(data.totals.activeLinks)} active` : undefined} loading={loading} />
-        <Stat icon={<MousePointerClick className="size-5" />} label="Total clicks" value={data?.totals.clicks} loading={loading} />
-        <Stat icon={<ToggleLeft className="size-5" />} label="Clicks (7d)" value={data?.clicks7d} sub={data ? `${formatNumber(data.newLinks7d)} new links` : undefined} loading={loading} />
-        <Stat icon={<Users className="size-5" />} label="Members" value={data?.totals.users} loading={loading} />
+        <Stat icon={<Link2 className="size-5" />} label={tr("Links")} value={data?.totals.links} sub={data ? `${formatNumber(data.totals.activeLinks)} active` : undefined} loading={loading} />
+        <Stat icon={<MousePointerClick className="size-5" />} label={tr("Total clicks")} value={data?.totals.clicks} loading={loading} />
+        <Stat icon={<ToggleLeft className="size-5" />} label={tr("Clicks (7d)")} value={data?.clicks7d} sub={data ? tr("{0} new links", { 0: formatNumber(data.newLinks7d) }) : undefined} loading={loading} />
+        <Stat icon={<Users className="size-5" />} label={tr("Members")} value={data?.totals.users} loading={loading} />
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Clicks · last 7 days</CardTitle>
+            <CardTitle className="text-base">{tr("Clicks · last 7 days")}</CardTitle>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -100,14 +101,14 @@ export function AdminOverview() {
                 </ResponsiveContainer>
               </div>
             ) : (
-              <p className="py-16 text-center text-sm text-muted-foreground">No clicks yet.</p>
+              <p className="py-16 text-center text-sm text-muted-foreground">{tr("No clicks yet.")}</p>
             )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Top links</CardTitle>
+            <CardTitle className="text-base">{tr("Top links")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1">
             {loading ? (
@@ -123,20 +124,18 @@ export function AdminOverview() {
                 </div>
               ))
             ) : (
-              <p className="py-8 text-center text-sm text-muted-foreground">No links yet.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">{tr("No links yet.")}</p>
             )}
           </CardContent>
         </Card>
       </div>
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Database className="size-4" />
-        Database:
-        {loading || !data ? (
+        <Database className="size-4" />{tr("Database:")}{loading || !data ? (
           <Skeleton className="h-5 w-20" />
         ) : (
           <Badge variant="secondary">
-            {data.dbDriver === "sqlite" ? "Cloudflare D1" : "Postgres"}
+            {data.dbDriver === "sqlite" ? tr("Cloudflare D1") : tr("Postgres")}
           </Badge>
         )}
       </div>

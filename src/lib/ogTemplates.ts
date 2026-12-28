@@ -1,24 +1,25 @@
 // Client-side OG-image generation — draws a 1200×630 social card on a <canvas>,
 // so there's zero Worker CPU/cost. A library of distinct, restrained layouts
 // (no two share a silhouette); each uses the chosen font + brand colour.
+import { tr } from "@/i18n";
 import { DEFAULT_APP_NAME, DEFAULT_BRAND_COLOR } from "@shared/defaults";
 
 export const OG_W = 1200;
 export const OG_H = 630;
 
 export const OG_TEMPLATES: { id: string; label: string }[] = [
-  { id: "minimal", label: "Minimal" },
-  { id: "dark", label: "Dark" },
-  { id: "brand", label: "Brand" },
-  { id: "split", label: "Split" },
-  { id: "grid", label: "Grid" },
-  { id: "editorial", label: "Editorial" },
-  { id: "glow", label: "Glow" },
-  { id: "sidebar", label: "Sidebar" },
-  { id: "footer", label: "Footer" },
-  { id: "frame", label: "Frame" },
-  { id: "card", label: "Link preview" },
-  { id: "mono", label: "Mono" },
+  { id: "minimal", label: tr("Minimal") },
+  { id: "dark", label: tr("Dark") },
+  { id: "brand", label: tr("Brand") },
+  { id: "split", label: tr("Split") },
+  { id: "grid", label: tr("Grid") },
+  { id: "editorial", label: tr("Editorial") },
+  { id: "glow", label: tr("Glow") },
+  { id: "sidebar", label: tr("Sidebar") },
+  { id: "footer", label: tr("Footer") },
+  { id: "frame", label: tr("Frame") },
+  { id: "card", label: tr("Link preview") },
+  { id: "mono", label: tr("Mono") },
 ];
 
 interface OgOptions {

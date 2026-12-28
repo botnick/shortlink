@@ -19,6 +19,9 @@ export function cachePayload(row: LinkRow): CachedLink {
     desktopUrl: row.desktopUrl,
     geoRules: row.geoRules ?? null,
     variants: row.variants ?? null,
+    page: row.page
+      ? { ...row.page, image: row.ogImage === "r2" ? `/ogimg/${row.id}` : row.ogImage || null }
+      : null,
     startsAt: row.startsAt ? row.startsAt.getTime() : null,
     maxClicks: row.maxClicks ?? null,
     fallbackUrl: row.fallbackUrl ?? null,

@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Check, Eye, EyeOff, Loader2, LockKeyhole, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { placeAfterLogin } from "@/lib/afterLogin";
 import { useConfig } from "@/lib/config";
 import { ApiError } from "@/lib/api";
 import type { HumanPayload } from "@/components/HumanCheck";
@@ -21,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { tr, trx } from "@/i18n";
 import { Logo } from "@/components/Logo";
 
 /** 0–4: length and character variety. Deliberately simple and predictable. */
@@ -34,11 +36,11 @@ function passwordScore(pw: string): number {
 }
 
 const STRENGTH = [
-  { label: "Too short", color: "bg-muted-foreground/30", text: "text-muted-foreground" },
-  { label: "Weak", color: "bg-red-500", text: "text-red-600" },
-  { label: "Okay", color: "bg-amber-500", text: "text-amber-600" },
-  { label: "Good", color: "bg-emerald-500", text: "text-emerald-600" },
-  { label: "Strong", color: "bg-emerald-600", text: "text-emerald-600" },
+  { label: tr("Too short"), color: "bg-muted-foreground/30", text: "text-muted-foreground" },
+  { label: tr("Weak"), color: "bg-red-500", text: "text-red-600" },
+  { label: tr("Okay"), color: "bg-amber-500", text: "text-amber-600" },
+  { label: tr("Good"), color: "bg-emerald-500", text: "text-emerald-600" },
+  { label: tr("Strong"), color: "bg-emerald-600", text: "text-emerald-600" },
 ];
 
 export function Register() {
@@ -59,7 +61,7 @@ export function Register() {
   const [human, setHuman] = useState<HumanPayload | null>(null);
   const [hcNonce, setHcNonce] = useState(0);
 
-  if (!loading && user) return <Navigate to="/dashboard" replace />;
+  if (!loading && user) return <Navigate to={placeAfterLogin()} replace />;
 
   const score = passwordScore(password);
   const strength = STRENGTH[score];
@@ -76,20 +78,20 @@ export function Register() {
     setSubmitting(true);
     try {
       await register(email, password, { ...(human ?? {}), website });
-      toast.success("Account created");
-      navigate("/dashboard");
+      toast.success(tr("Account created"));
+      navigate(placeAfterLogin());
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
-        if (/verification/i.test(err.message)) {
+        if (/verification/i.test(err.raw)) {
           // Challenge expired or was already used — mint a fresh one quietly.
-          toast.error("Please try that check once more");
+          toast.error(tr("Please try that check once more"));
           setHuman(null);
           setHcNonce((n) => n + 1);
         } else {
           setClosed(true);
         }
       } else {
-        toast.error(err instanceof ApiError ? err.message : "Sign up failed");
+        toast.error(err instanceof ApiError ? err.message : tr("Sign up failed"));
       }
     } finally {
       setSubmitting(false);
@@ -103,8 +105,8 @@ export function Register() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle className="display text-2xl">Create account</CardTitle>
-          <CardDescription>Start shortening links in seconds.</CardDescription>
+          <CardTitle className="display text-2xl">{tr("Create account")}</CardTitle>
+          <CardDescription>{tr("Start shortening links in seconds.")}</CardDescription>
         </CardHeader>
         <CardContent>
           {closed ? (
@@ -112,9 +114,7 @@ export function Register() {
               <div className="inline-flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <LockKeyhole className="size-5" />
               </div>
-              <p className="text-sm text-muted-foreground">
-                Sign-ups are currently closed. Please check back later.
-              </p>
+              <p className="text-sm text-muted-foreground">{tr("Sign-ups are currently closed. Please check back later.")}</p>
             </div>
           ) : (
             <form onSubmit={onSubmit} className="space-y-4">
@@ -130,12 +130,12 @@ export function Register() {
                 aria-hidden="true"
               />
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">{tr("Email")}</Label>
                 <Input
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="you@example.com"
+                  placeholder={tr("you@example.com")}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -143,7 +143,7 @@ export function Register() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">{tr("Password")}</Label>
                 <div className="relative">
                   <Input
                     id="password"
@@ -158,8 +158,8 @@ export function Register() {
                   <button
                     type="button"
                     onClick={() => setShowPw((v) => !v)}
-                    aria-label={showPw ? "Hide password" : "Show password"}
-                    title={showPw ? "Hide password" : "Show password"}
+                    aria-label={showPw ? tr("Hide password") : tr("Show password")}
+                    title={showPw ? tr("Hide password") : tr("Show password")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
                   >
                     {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -180,14 +180,14 @@ export function Register() {
                     </div>
                     <p className={cn("text-xs", strength.text)} aria-live="polite">
                       {strength.label}
-                      {!longEnough && " — at least 8 characters"}
+                      {!longEnough && tr(" — at least 8 characters")}
                     </p>
                   </div>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="confirm">Confirm password</Label>
+                <Label htmlFor="confirm">{tr("Confirm password")}</Label>
                 <div className="relative">
                   <Input
                     id="confirm"
@@ -209,7 +209,7 @@ export function Register() {
                   )}
                 </div>
                 {mismatch && (
-                  <p className="text-xs text-red-600">Passwords don’t match.</p>
+                  <p className="text-xs text-red-600">{tr("Passwords don’t match.")}</p>
                 )}
               </div>
 
@@ -220,30 +220,18 @@ export function Register() {
               )}
 
               <Button type="submit" className="w-full" disabled={!canSubmit}>
-                {submitting && <Loader2 className="animate-spin" />}
-                Create account
-              </Button>
+                {submitting && <Loader2 className="animate-spin" />}{tr("Create account")}</Button>
 
-              <p className="text-center text-xs text-muted-foreground">
-                By creating an account you agree to the{" "}
-                <Link to="/terms" className="underline hover:text-foreground">
-                  Terms
-                </Link>{" "}
-                and{" "}
-                <Link to="/privacy" className="underline hover:text-foreground">
-                  Privacy policy
-                </Link>
+              <p className="text-center text-xs text-muted-foreground">{trx("By creating an account you agree to the {0} and", { 0: <Link to="/terms" className="underline hover:text-foreground">{tr("Terms")}</Link> })}{" "}
+                <Link to="/privacy" className="underline hover:text-foreground">{tr("Privacy policy")}</Link>
                 .
               </p>
             </form>
           )}
         </CardContent>
       </Card>
-      <p className="mt-4 text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link to="/login" className="font-medium text-primary hover:underline">
-          Sign in
-        </Link>
+      <p className="mt-4 text-center text-sm text-muted-foreground">{tr("Already have an account?")}{" "}
+        <Link to="/login" className="font-medium text-primary hover:underline">{tr("Sign in")}</Link>
       </p>
     </div>
   );

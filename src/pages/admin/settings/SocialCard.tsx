@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsCard } from "./SettingsCard";
+import { tr } from "@/i18n";
 import type { SettingsPatch } from "./useSettingsData";
 
 /** A live-rendered social-card template thumbnail (click to select). */
@@ -74,13 +75,9 @@ export function SocialCard({
 }) {
   return (
     <SettingsCard
-      title="Social card"
+      title={tr("Social card")}
       description={
-        <>
-          The branded preview image generated for links — shown when shared on X,
-          Facebook, LINE and chat apps. Configured independently of branding;
-          leave a field blank to inherit it.
-        </>
+        <>{tr("The branded preview image generated for links — shown when shared on X, Facebook, LINE and chat apps. Configured independently of branding; leave a field blank to inherit it.")}</>
       }
       loading={loading}
       skeleton={
@@ -110,9 +107,9 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
     setSaving(true);
     try {
       await patch({ ogTemplate, ogFont, ogLabel, ogTitle, ogTagline, ogAccent });
-      toast.success("Social card saved");
+      toast.success(tr("Social card saved"));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Update failed");
+      toast.error(err instanceof ApiError ? err.message : tr("Update failed"));
     } finally {
       setSaving(false);
     }
@@ -142,7 +139,7 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
       />
 
       <div className="space-y-2">
-        <Label>Template</Label>
+        <Label>{tr("Template")}</Label>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {OG_TEMPLATES.map((t) => (
             <div key={t.id} className="space-y-1">
@@ -165,7 +162,7 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="ogFont">Font</Label>
+          <Label htmlFor="ogFont">{tr("Font")}</Label>
           <select
             id="ogFont"
             value={ogFont}
@@ -180,7 +177,7 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
           </select>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ogAccent">Accent color</Label>
+          <Label htmlFor="ogAccent">{tr("Accent color")}</Label>
           <div className="flex items-center gap-2">
             <ColorPicker value={cardAccent} onChange={setOgAccent} />
             {ogAccent && (
@@ -188,18 +185,15 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
                 type="button"
                 onClick={() => setOgAccent("")}
                 className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                Inherit brand
-              </button>
+              >{tr("Inherit brand")}</button>
             )}
           </div>
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="ogLabel">
-          Brand label{" "}
-          <span className="font-normal text-muted-foreground">(wordmark on the card)</span>
+        <Label htmlFor="ogLabel">{tr("Brand label")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(wordmark on the card)")}</span>
         </Label>
         <Input
           id="ogLabel"
@@ -211,9 +205,8 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="ogTitle">
-          Default headline{" "}
-          <span className="font-normal text-muted-foreground">(when a link has no title)</span>
+        <Label htmlFor="ogTitle">{tr("Default headline")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(when a link has no title)")}</span>
         </Label>
         <Input
           id="ogTitle"
@@ -225,9 +218,8 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="ogTagline">
-          Tagline{" "}
-          <span className="font-normal text-muted-foreground">(sub-line under the headline)</span>
+        <Label htmlFor="ogTagline">{tr("Tagline")}{" "}
+          <span className="font-normal text-muted-foreground">{tr("(sub-line under the headline)")}</span>
         </Label>
         <Input
           id="ogTagline"
@@ -239,9 +231,7 @@ function SocialForm({ initial, patch }: { initial: SettingsDTO; patch: SettingsP
       </div>
 
       <Button type="submit" disabled={saving}>
-        {saving && <Loader2 className="animate-spin" />}
-        Save
-      </Button>
+        {saving && <Loader2 className="animate-spin" />}{tr("Save")}</Button>
     </form>
   );
 }

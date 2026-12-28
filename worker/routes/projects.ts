@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, count, eq, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { AppContext, AppEnv } from "../env";
 import type { ProjectRow } from "../db/schema";
 import { projectCreateSchema, projectUpdateSchema } from "../lib/validators";
 import { ensureDefaultProject } from "../lib/projects";
 import { purgeLinkCache } from "../lib/linkCache";
 import { requireAuth } from "../middleware/auth";
-import type { ProjectDTO, ProjectListDTO } from "@shared/types";
+import type { ProjectDTO, ProjectListDTO, ProjectRole } from "@shared/types";
 
 const route = new Hono<AppEnv>();
 route.use("*", requireAuth);
@@ -28,7 +28,12 @@ function bytesToDataUrl(bytes: Uint8Array, type: string): string {
   return `data:${type};base64,${btoa(bin)}`;
 }
 
-function toDTO(row: ProjectRow, linkCount: number, isDefault: boolean): ProjectDTO {
+function toDTO(
+  row: ProjectRow,
+  linkCount: number,
+  isDefault: boolean,
+  shared?: { role: ProjectRole; ownerEmail: string },
+): ProjectDTO {
   return {
     id: row.id,
     name: row.name,
@@ -40,6 +45,8 @@ function toDTO(row: ProjectRow, linkCount: number, isDefault: boolean): ProjectD
     defaultDomainId: row.defaultDomainId,
     linkCount,
     isDefault,
+    role: shared?.role ?? "owner",
+    ownerEmail: shared?.ownerEmail ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -71,10 +78,10 @@ async function ownedProject(c: AppContext): Promise<ProjectRow | null> {
 // LIST — ensures a default project exists, with per-project link counts.
 route.get("/", async (c) => {
   const user = c.var.user!;
-  const { projects, links } = c.var.schema;
+  const { projects, links, projectMembers, users } = c.var.schema;
   const defaultId = await ensureDefaultProject(c.var.db, c.var.schema, user.id, user.email);
 
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, shared] = await Promise.all([
     c.var.db
       .select()
       .from(projects)
@@ -85,7 +92,23 @@ route.get("/", async (c) => {
       .from(links)
       .where(eq(links.userId, user.id))
       .groupBy(links.projectId),
+    c.var.db
+      .select({ project: projects, role: projectMembers.role, ownerEmail: users.email })
+      .from(projectMembers)
+      .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+      .innerJoin(users, and(eq(users.id, projects.userId), isNull(users.deletedAt)))
+      .where(eq(projectMembers.userId, user.id))
+      .orderBy(asc(projects.createdAt)),
   ]);
+  if (shared.length > 0) {
+    counts.push(
+      ...(await c.var.db
+        .select({ pid: links.projectId, n: count() })
+        .from(links)
+        .where(inArray(links.projectId, shared.map((s) => s.project.id)))
+        .groupBy(links.projectId)),
+    );
+  }
 
   // Migrate any legacy R2-stored logos to inline data URLs (one-time), freeing R2.
   for (const r of rows) {
@@ -105,7 +128,10 @@ route.get("/", async (c) => {
 
   const countMap = new Map(counts.map((r) => [r.pid, Number(r.n)]));
   const body: ProjectListDTO = {
-    projects: rows.map((r) => toDTO(r, countMap.get(r.id) ?? 0, r.id === defaultId)),
+    projects: [
+      ...rows.map((r) => toDTO(r, countMap.get(r.id) ?? 0, r.id === defaultId)),
+      ...shared.map((s) => toDTO(s.project, countMap.get(s.project.id) ?? 0, false, s)),
+    ],
     defaultProjectId: defaultId,
   };
   return c.json(body);

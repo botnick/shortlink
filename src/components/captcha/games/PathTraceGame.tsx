@@ -2,6 +2,7 @@ import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react
 import type { PathTracePayload, SceneObject } from "@shared/captcha";
 import { cn } from "@/lib/utils";
 import { HitArea, ShapeGlyph, distance, useGameSurface } from "../scene";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 /** "Drag through the dots in order" — one continuous stroke 1→2→3(→4), or
@@ -98,7 +99,7 @@ export function PathTraceGame({ game, rec, disabled, onAnswer, tolerance }: Game
           <HitArea
             key={o.id}
             obj={o}
-            label={`dot ${o.label ?? ""} of ${ordered.length}`}
+            label={tr("dot {0} of {1}", { 0: o.label ?? "", 1: ordered.length })}
             disabled={disabled}
             focused={focusedId === o.id}
             onFocusChange={(f) => setFocusedId(f ? o.id : null)}

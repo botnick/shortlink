@@ -26,9 +26,11 @@ import qrPresetRoutes from "./routes/qr-presets";
 import assetRoutes from "./routes/assets";
 import domainRoutes from "./routes/domains";
 import projectRoutes from "./routes/projects";
+import projectTeamRoutes from "./routes/projectTeam";
 import keyRoutes from "./routes/keys";
 import accountRoutes from "./routes/account";
 import { purgeDeletedAccounts } from "./lib/accountLifecycle";
+import { purgeOneTimeLinks } from "./lib/oneTimeLinks";
 import { purgeOldClicks } from "./lib/clicksRetention";
 import { purgeHumanRecords } from "./lib/captcha/store";
 import { handleMcp } from "./mcp";
@@ -41,6 +43,7 @@ import { emit, retryWebhooks } from "./lib/webhooks";
 import { checkLinkHealth } from "./lib/linkHealth";
 import webhookRoutes from "./routes/webhooks";
 import securityRoutes from "./routes/security";
+import { bioPageHtml } from "@shared/bioPage";
 import type { LinkErrorKind } from "@shared/brandPages";
 import { cachePayload } from "./lib/linkCache";
 import { buildShortUrl, findLinkRow, resolveScope } from "./lib/domainScope";
@@ -50,6 +53,7 @@ import {
   robotsTxt,
   serveBrandImage,
   sitemapXml,
+  webManifest,
 } from "./lib/seo";
 import { isValidCustomSlug } from "./lib/slug";
 import { destinationPreview, isCrawler, previewHtml } from "./lib/social";
@@ -108,6 +112,7 @@ api.route("/qr-presets", qrPresetRoutes);
 api.route("/assets", assetRoutes);
 api.route("/domains", domainRoutes);
 api.route("/projects", projectRoutes);
+api.route("/projects", projectTeamRoutes);
 api.route("/keys", keyRoutes);
 api.route("/account/security", securityRoutes);
 api.route("/account", accountRoutes);
@@ -225,6 +230,12 @@ app.get("/robots.txt", async (c) =>
 app.get("/sitemap.xml", async (c) =>
   c.body(await sitemapXml(c.env), 200, {
     "content-type": "application/xml; charset=utf-8",
+    "cache-control": "public, max-age=3600",
+  }),
+);
+app.get("/manifest.webmanifest", async (c) =>
+  c.body(webManifest(await getSeoBundle(c.env)), 200, {
+    "content-type": "application/manifest+json",
     "cache-control": "public, max-age=3600",
   }),
 );
@@ -352,6 +363,20 @@ app.get("/:slug", async (c) => {
   }
 
   if (!cached) return linkErrorPage(c, "not-found");
+
+  // A button on a link page. The visit that showed the page already passed the
+  // password and used up a click, so neither is asked for again here.
+  const button = cached.page?.items.find((i) => i.id === c.req.query("b"));
+  if (button) {
+    const shut = await closedReason(c, { ...cached, maxClicks: null }, "peek");
+    if (shut) return endOfLink(c, cached, shut);
+    if (c.req.query("go") !== "1" && (await getCachedPublicConfig(c.env)).safetyInterstitial) {
+      return interstitialPage(c, slug, new URL(button.url).hostname, `b=${button.id}`);
+    }
+    c.executionCtx.waitUntil(logClick(c, cached.id, button.id, "tap"));
+    return redirectTo(button.url);
+  }
+
   const closed = await closedReason(c, cached, "peek");
   if (closed) return endOfLink(c, cached, closed);
 
@@ -363,7 +388,8 @@ app.get("/:slug", async (c) => {
   // site. The toggle is read from the 30s-memoised public config (no per-redirect
   // KV read on a warm isolate); the Continue link re-requests with ?go=1 to skip
   // the gate, so the click is logged once — on the real forward, not the gate.
-  if (c.req.query("go") !== "1") {
+  // A link page stays on this site; its buttons are checked above instead.
+  if (!cached.page && c.req.query("go") !== "1") {
     const cfg = await getCachedPublicConfig(c.env);
     if (cfg.safetyInterstitial) {
       const { url } = await targetFor(c, cached);
@@ -451,7 +477,7 @@ async function forward(c: AppContext, link: CachedLink): Promise<Response> {
     const closed = await closedReason(c, link, "take");
     if (closed) return endOfLink(c, link, closed);
   }
-  const { url, variant } = await targetFor(c, link);
+  const { url, variant } = link.page ? { url: "", variant: null } : await targetFor(c, link);
   c.executionCtx.waitUntil(logClick(c, link.id, variant));
   const ua = c.req.header("user-agent") ?? null;
   if (!isBotUA(ua)) {
@@ -463,7 +489,27 @@ async function forward(c: AppContext, link: CachedLink): Promise<Response> {
       variant,
     });
   }
-  return redirectTo(url);
+  return link.page ? showPage(c, link, link.page) : redirectTo(url);
+}
+
+/** Never cached by browsers, so every visit is counted and edits show at once;
+ *  the content itself comes from the same KV entry a redirect would read. */
+async function showPage(c: AppContext, link: CachedLink, page: NonNullable<CachedLink["page"]>) {
+  const cfg = await getCachedPublicConfig(c.env);
+  const slug = c.req.param("slug");
+  const { origin } = new URL(c.req.url);
+  return c.html(
+    bioPageHtml(page, {
+      url: `${origin}/${slug}`,
+      image: page.image,
+      ogImage: page.image?.startsWith("/") ? origin + page.image : (page.image ?? undefined),
+      appName: cfg.appName,
+      href: (id) => `/${slug}?b=${id}`,
+      indexable: cfg.indexable && !link.hasPassword,
+    }),
+    200,
+    { "cache-control": "private, no-store" },
+  );
 }
 
 // --- SPA fallback for everything else ---------------------------------------
@@ -529,7 +575,8 @@ async function serveSocialPreview(
   const { db, schema, close } = getDbHandle(c.env);
   try {
     const l = await findLinkRow(db, schema, domainId, slug);
-    if (!l) return null;
+    // A link page carries its own card tags.
+    if (!l || l.page) return null;
     const expired = l.expiresAt ? l.expiresAt.getTime() <= Date.now() : false;
     if (!l.isActive || expired || l.previewMode === "off") return null;
 
@@ -618,7 +665,12 @@ function referrerDomain(ref: string | null): string {
   }
 }
 
-async function logClick(c: AppContext, linkId: string, variant: string | null): Promise<void> {
+async function logClick(
+  c: AppContext,
+  linkId: string,
+  variant: string | null,
+  kind?: "tap",
+): Promise<void> {
   const { db, schema, close } = getDbHandle(c.env);
   const { clicks, links } = schema;
   try {
@@ -627,7 +679,7 @@ async function logClick(c: AppContext, linkId: string, variant: string | null): 
     // Bot/automation traffic is recorded (for auditing) but kept out of the
     // denormalized counter so dashboards and analytics agree on human clicks.
     const isBot = isBotUA(ua);
-    const source = c.req.query("qr") === "1" ? "qr" : null;
+    const source = kind ?? (c.req.query("qr") === "1" ? "qr" : null);
 
     // Rollup mode (D1 only): hand the click to the per-link aggregator DO — no
     // per-click DB write — which flushes hourly counts to `click_rollups`.
@@ -668,7 +720,7 @@ async function logClick(c: AppContext, linkId: string, variant: string | null): 
         source,
         variant,
       }),
-      isBot
+      isBot || kind === "tap"
         ? Promise.resolve()
         : db
             .update(links)
@@ -751,6 +803,7 @@ export default {
     ctx.waitUntil(purgeDeletedAccounts(env));
     ctx.waitUntil(purgeExpiredHumanRecords(env));
     ctx.waitUntil(purgeOldClicks(env));
+    ctx.waitUntil(purgeOneTimeLinks(env));
   },
 };
 

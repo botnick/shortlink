@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { darken, lighten, pixelate } from "@/lib/pixel";
 import { cn } from "@/lib/utils";
 import { CaptchaPaletteContext } from "../themes";
+import { tr } from "@/i18n";
 import type { GameProps } from "./types";
 
 /** Arrow key code per direction. */
@@ -159,7 +160,7 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
     <div
       ref={ref}
       role="group"
-      aria-label={`Press the arrow you see, ${total} in a row`}
+      aria-label={tr("Press the arrow you see, {0} in a row", { 0: total })}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={onKeyDown}
       className={cn(
@@ -203,7 +204,7 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
           ))}
         </div>
         <p className="hc-pixel text-[8px] leading-relaxed text-white/80 max-[359px]:hidden" aria-hidden="true">
-          {done ? "Done!" : `Press ${current}`}
+          {done ? tr("Done!") : tr("Press {0}", { 0: tr(current) })}
         </p>
         </div>
         {/* Phones have no arrow keys, and people who turned motion down start here. */}
@@ -212,7 +213,7 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
             <button
               key={dir}
               type="button"
-              aria-label={`${dir} arrow`}
+              aria-label={tr("{0} arrow", { 0: tr(dir) })}
               disabled={disabled}
               onClick={(e) => press(dir, e.isTrusted)}
               className={cn(
@@ -227,8 +228,8 @@ export function KeyCountGame({ game, rec, disabled, onAnswer }: GameProps) {
         {/* Full progress for screen readers (the visible copy stays short). */}
         <span className="sr-only" aria-live="polite">
           {done
-            ? "All arrows pressed"
-            : `Step ${index + 1} of ${total}: press the ${current} arrow`}
+            ? tr("All arrows pressed")
+            : tr("Step {0} of {1}: press the {2} arrow", { 0: index + 1, 1: total, 2: tr(current) })}
         </span>
       </div>
     </div>

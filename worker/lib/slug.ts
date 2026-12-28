@@ -47,7 +47,7 @@ const RESERVED_LIST = [
   "humans.txt", "manifest.json", "sw.js",
 
   // --- Auth / security words ---
-  "password", "passwd", "reset", "forgot", "verify", "verification", "confirm",
+  "password", "passwd", "join", "domains", "reset", "forgot", "verify", "verification", "confirm",
   "activate", "token", "secret", "secrets", "key", "keys", "apikey", "apikeys", "api-key",
   "2fa", "mfa", "otp", "captcha", "session", "sessions",
 

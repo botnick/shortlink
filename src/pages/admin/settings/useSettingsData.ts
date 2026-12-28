@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useConfig } from "@/lib/config";
+import { tr } from "@/i18n";
 import type { SettingsDTO } from "@shared/types";
 
 /** Loads the admin settings once and exposes a `patch` that PATCHes a slice,
@@ -20,13 +21,13 @@ export function useSettingsData() {
     api
       .get<SettingsDTO>("/admin/settings")
       .then(setSettings)
-      .catch(() => toast.error("Couldn't load settings"))
+      .catch(() => toast.error(tr("Couldn't load settings")))
       .finally(() => setLoading(false));
   }, []);
 
   const patch = useCallback(
     async (
-      body: Partial<SettingsDTO & { cfApiToken: string }>,
+      body: Partial<SettingsDTO & { cfApiToken: string; emailApiKey: string }>,
       opts?: { refreshConfig?: boolean },
     ) => {
       const updated = await api.patch<SettingsDTO>("/admin/settings", body);

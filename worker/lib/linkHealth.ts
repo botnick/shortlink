@@ -69,6 +69,7 @@ export async function checkLinkHealth(env: AppBindings): Promise<void> {
       .where(
         and(
           eq(links.isActive, true),
+          isNull(links.page),
           or(isNull(links.expiresAt), sql`${links.expiresAt} > ${sql.param(new Date(now), links.expiresAt)}`),
           or(
             isNull(links.healthCheckedAt),

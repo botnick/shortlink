@@ -62,6 +62,11 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 - **Links** — random or custom back-halves, expiry, pause, tags + search, per-OS deep links
   (iOS / Android / desktop), **per-country routing**, password-protected links, a UTM builder, and
   bulk import (CSV, up to 500).
+- **Link pages** — one short address that opens a page of buttons, for a social bio or a printed QR.
+  Pick a picture, color and theme, and see how often each button is tapped. Works on your own domain.
+- **Shared projects** — invite people to a project with a one-time link, as editors or viewers.
+- **English and Thai** — the whole app, picked from the browser and switchable at the top of every page.
+- **Installs on phones** — add it to the home screen; on Android, share a link from any app to shorten it.
 - **A/B testing** — split a link between up to five destinations and see the traffic each one got. The
   same visitor always gets the same page, without a cookie.
 - **Schedule and limits** — choose when a link opens and expires, stop it after an exact number of
@@ -85,7 +90,7 @@ One short link can open a German store page in Germany, the App Store on iPhone 
 - **SEO, server-rendered** — canonical, Open Graph / Twitter cards, and WebSite/Organization JSON-LD
   injected into the page `<head>`, plus `/sitemap.xml` and `/robots.txt` — all driven by the admin
   branding settings, with a one-switch indexing toggle.
-- **Accounts** — email + password, **passkeys**, two-step sign-in with recovery codes, active-session
+- **Accounts** — email + password, **passkeys**, optional password reset by email, two-step sign-in with recovery codes, active-session
   list, soft-delete account closure. A **self-hosted human check** (silent proof-of-work, plus a
   [two-tap puzzle](https://botnick.github.io/shortlink/captcha-demo.html) that a screenshot can't solve, no third party) guards sign-in / sign-up.
 - **Public REST API + API keys** and an **MCP server** (12 tools) so AI agents can manage links.
@@ -191,6 +196,14 @@ The old slug keeps redirecting to the same link, up to the alias limit set by th
 They keep working, but count as clicks. Codes made since scan counting was added carry a marker
 (`?qr=1`), so download the code again before your next print run.
 
+### Can I make a page with several links, like Linktree?
+
+Yes. Choose **Create new → Link page**, add your buttons and use the short link in your bio. Each page and every tap on it is one Worker request, and the page itself is served from the same cache as a redirect.
+
+### Can people reset their own password?
+
+Yes, once an admin adds a [Resend](https://resend.com) key under **Admin → Settings** (its free plan sends 100 emails a day). Without one, an admin can copy a one-time reset link from **Admin → Team** and send it by chat.
+
 ### Can I import existing links?
 
 Yes, by CSV, up to 500 links at a time.
@@ -209,6 +222,8 @@ Yes, by CSV, up to 500 links at a time.
 | `npm run db:studio` | Open Drizzle Studio |
 | `npm run test:captcha:attack` | Play the attacker against every human-check game and print pass rates |
 | `BASE=… SETUP_TOKEN=… npm run test:links` | Schedule, limit, A/B and QR tests against a dev server with an **empty** database |
+| `BASE=… SETUP_TOKEN=… npm run test:sharing` | Link pages, shared projects and reset links, against a dev server with an **empty** database |
+| `npm run test:i18n` | Every phrase in the app has a Thai translation |
 | `DBURL=… npm run test:e2e` | Full-API integration test against a **throwaway** Postgres |
 
 See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#dev-helper-scripts) for the dev seed helpers.

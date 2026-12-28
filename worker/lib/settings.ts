@@ -66,6 +66,10 @@ export const SETTING_KEYS = {
   exportMaxRows: "export_max_rows",
   linkHealthEnabled: "link_health_enabled",
   webhooksEnabled: "webhooks_enabled",
+  maxProjectMembers: "max_project_members",
+  emailApiKey: "email_api_key",
+  emailFrom: "email_from",
+  emailDailyLimit: "email_daily_limit",
   maxWebhooksPerUser: "max_webhooks_per_user",
   ogTemplate: "og_template",
   ogFont: "og_font",
@@ -336,6 +340,19 @@ export function clicksRetentionDaysFrom(map: Record<string, unknown>): number {
 /** Hourly dead-link check. Off by default: it makes outgoing requests. */
 export function linkHealthEnabledFrom(map: Record<string, unknown>): boolean {
   return map[SETTING_KEYS.linkHealthEnabled] === true;
+}
+export function maxProjectMembersFrom(map: Record<string, unknown>): number {
+  return asCount(map[SETTING_KEYS.maxProjectMembers], 10);
+}
+export function emailFromFrom(map: Record<string, unknown>): string {
+  return asString(map[SETTING_KEYS.emailFrom], "");
+}
+/** Default leaves a little of Resend's free 100 a day for other uses. */
+export function emailDailyLimitFrom(map: Record<string, unknown>): number {
+  return asCount(map[SETTING_KEYS.emailDailyLimit], 90);
+}
+export function emailReadyFrom(map: Record<string, unknown>): boolean {
+  return Boolean(map[SETTING_KEYS.emailApiKey]) && emailFromFrom(map) !== "" && emailDailyLimitFrom(map) > 0;
 }
 export function webhooksEnabledFrom(map: Record<string, unknown>): boolean {
   return map[SETTING_KEYS.webhooksEnabled] !== false;
@@ -758,6 +775,7 @@ export async function getPublicConfig(
     challengeMode: challengeModeFrom(map),
     powDifficulty: powDifficultyFrom(map),
     brandCopy: brandCopyFrom(map),
+    passwordResetEnabled: emailReadyFrom(map),
     safetyInterstitial: safetyInterstitialFrom(map),
   };
 }
