@@ -528,7 +528,7 @@ export function captchaToleranceFrom(
   // Default LENIENT: this is a public link shortener whose audience includes
   // older / less dexterous users, and the captcha's security never rested on
   // tight geometry — it's the PoW economics + single-use + interaction risk +
-  // bindings (see docs/human-check-v3.md). An admin can still pick strict.
+  // bindings (see docs/HUMAN-CHECK.md). An admin can still pick strict.
   return v === "lenient" || v === "strict" || v === "standard" ? v : "lenient";
 }
 

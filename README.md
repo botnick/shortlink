@@ -12,7 +12,7 @@
   <img src="docs/images/url-shortener-dashboard.webp" alt="Shortlink dashboard listing branded short links with tags and click counts" width="100%">
 </picture>
 
-<sub>Screenshots show the real app running locally with sample data. "Northpeak" is a made-up brand.</sub>
+<sub>Screenshots show the real app with sample clicks. The links go to this project.</sub>
 
 **[Website](https://botnick.github.io/shortlink/)** · **Jump to:** [Screenshots](#screenshots) · [Features](#features) · [Deploy](#deploy-your-own-url-shortener) · [Local setup](#quick-start-local-5-minutes) · [API and MCP](#rest-api-and-mcp-server) · [Docs](#documentation) · [FAQ](#faq)
 
@@ -45,7 +45,7 @@ Every short link gets a QR code. Style it, save the design to the link, and down
 
 ### Send visitors to a different URL by country or device
 
-One short link can open a German store page in Germany, the App Store on iPhone and your website everywhere else.
+One short link can open a German page in Germany, the App Store on iPhone and your website everywhere else.
 
 <img src="docs/images/country-routing-link-editor.webp" alt="Short link editor with country routing rules for Germany, France and Japan" width="100%">
 
@@ -55,12 +55,20 @@ Send Thai speakers to a Thai page during office hours, or newsletter readers to 
 
 <img src="docs/images/smart-link-rules.webp" alt="Smart rules on a short link: browser language with office hours, and a newsletter parameter" width="70%">
 
+### Link pages for a social bio
+
+One short address opens a page of buttons, headings and a contact card. Taps are counted per button.
+
+<img src="docs/images/link-page-editor.webp" alt="Link page editor with page name, buttons and a live preview" width="100%">
+
 ### Works on your phone
 
 <p align="center">
-  <img src="docs/images/mobile-link-analytics.webp" alt="Short link analytics on a mobile phone" width="38%">
-  &nbsp;&nbsp;
-  <img src="docs/images/mobile-qr-code.webp" alt="QR code for a short link on a mobile phone" width="38%">
+  <img src="docs/images/mobile-link-page.webp" alt="A link page with buttons on a mobile phone" width="31%">
+  &nbsp;
+  <img src="docs/images/mobile-link-analytics.webp" alt="Short link analytics on a mobile phone" width="31%">
+  &nbsp;
+  <img src="docs/images/mobile-qr-code.webp" alt="QR code for a short link on a mobile phone" width="31%">
 </p>
 
 ## Features
@@ -93,7 +101,7 @@ Send Thai speakers to a Thai page during office hours, or newsletter readers to 
 - **Webhooks** — signed events for clicks, edits, click limits and dead links, to
   [Discord or your own server](docs/WEBHOOKS.md), plus a weekly summary every Monday.
 - **Country routing** — send visitors from specific countries (ISO-3166) to different URLs; matched
-  at the edge from `request.cf.country`, ahead of the per-OS targets. No extra service, no cost.
+  at the edge from `request.cf.country`, after smart rules and ahead of the per-OS targets. No extra service, no cost.
 - **AI link assistant** — optional one-click slug + social-card (title/description) suggestions from
   the destination page, on **Workers AI** (free-tier; opt-in, admin-capped, with an offline fallback).
 - **Per-domain back-halves** — slugs are unique *per domain*, so each member can run links on their
@@ -126,31 +134,27 @@ Click **Deploy to Cloudflare** at the top of this page, or deploy from the comma
 
 ## Quick start (local, ~5 minutes)
 
-You need **Node 22+** and a Postgres database (or use **D1** — no external DB; see below).
+You need **Node 22+**. The database, cache and file storage are simulated on your machine, so there is
+nothing else to install and no Cloudflare login.
 
 ```bash
 # 1. Install
 npm install
 cp .dev.vars.example .dev.vars
 
-# 2. Fill in .dev.vars — generate secrets with:  openssl rand -hex 32
-#    SESSION_SECRET   = a long random string (>= 32 bytes — the app refuses to start otherwise)
-#    SETUP_TOKEN      = any random token (gates the first-run installer)
-#    ...HYPERDRIVE_LOCAL_CONNECTION_STRING... = your Postgres URL
+# 2. In .dev.vars, set SESSION_SECRET (openssl rand -hex 32) and SETUP_TOKEN (any random text)
 
-# 3. Create the database schema
-npm run db:migrate
+# 3. Create the local database
+npx wrangler d1 migrations apply shortlink-db --local
 
-# 4. Run it (Vite + Worker together, hot-reload)
+# 4. Run it (client and Worker together, hot reload)
 npm run dev
 ```
 
-Open the app → you'll land on the **`/setup`** installer. Enter your `SETUP_TOKEN`,
-create the admin account, and you're in. That's the whole local setup.
+Open the address it prints. You land on the **`/setup`** installer: enter your `SETUP_TOKEN` and create the
+admin account.
 
-> **Prefer zero external services?** Use **Cloudflare D1** instead of Postgres — see
-> [docs/DEPLOYMENT.md → Database](docs/DEPLOYMENT.md#step-3--pick-your-database). Local dev simulates
-> D1, KV, and R2 automatically, so `npm run dev` just works.
+> **Rather use Postgres?** See [docs/DEPLOYMENT.md → Database](docs/DEPLOYMENT.md#step-3--pick-your-database).
 
 ### Going to production
 
@@ -191,7 +195,7 @@ Every endpoint is described in [`openapi.json`](public/openapi.json), which your
 | **[docs/WEBHOOKS.md](docs/WEBHOOKS.md)** | Webhook events, signature check, retries |
 | **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | How it works: request pipeline, redirect hot path, data model, the $0 design |
 | **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** | Common errors and how to fix them |
-| **[docs/human-check-v3.md](docs/human-check-v3.md)** | The human-check (CAPTCHA) threat model |
+| **[docs/HUMAN-CHECK.md](docs/HUMAN-CHECK.md)** | How the human check (CAPTCHA) works, measured bot pass rates and its limits |
 
 ## FAQ
 
@@ -236,38 +240,49 @@ On a custom domain, choose under **Domains** where the bare address goes, and wh
 
 | Script | Description |
 | --- | --- |
-| `npm run dev` | Local dev server (client + Worker, hot-reload) |
-| `npm run build` | Build client → `dist/client`, Worker → `dist/shortlink` |
+| `npm run dev` | Local dev server (client + Worker, hot reload) |
+| `npm run build` / `preview` | Build client → `dist/client` and Worker → `dist/shortlink` / build and serve that build |
 | `npm run deploy` | Build, update the D1 schema and deploy to Cloudflare |
-| `npm run typecheck` | Type-check client, Worker, and Node configs |
-| `npm run db:migrate` | Apply Postgres migrations (reads `.dev.vars`) |
-| `npm run db:migrate:d1` | Apply D1 migrations `--remote` (resolves the auto-provisioned id) |
-| `npm run db:generate` / `:sqlite` | Generate a Drizzle migration after a schema change (do **both**) |
-| `npm run db:studio` | Open Drizzle Studio |
-| `npm run test:captcha:attack` | Play the attacker against every human-check game and print pass rates |
-| `BASE=… SETUP_TOKEN=… npm run test:links` | Schedule, limit, A/B and QR tests against a dev server with an **empty** database |
-| `BASE=… SETUP_TOKEN=… npm run test:sharing` | Link pages, shared projects and reset links, against a dev server with an **empty** database |
-| `BASE=… SETUP_TOKEN=… npm run test:organise` | Rules, bulk edits, import, export and history, against a dev server with an **empty** database |
-| `npm run test:import` | CSV files of other shorteners |
+| `npm run typecheck` | Type-check client, Worker and Node configs |
+| `npm run cf-typegen` | Regenerate the binding types after changing `wrangler.jsonc` |
+| `npm run db:generate` / `db:generate:sqlite` | Generate a migration after a schema change (always do **both**) |
+| `npm run db:migrate:d1` | Apply the D1 migrations to your deployed database |
+| `npm run db:migrate` / `db:studio` | Apply the Postgres migrations / open Drizzle Studio (both read `.dev.vars`) |
 | `npm run openapi` | Rewrite the API reference from the validators |
-| `npm run test:i18n` | Every phrase in the app has a Thai translation |
-| `DBURL=… npm run test:e2e` | Full-API integration test against a **throwaway** Postgres |
+
+**Tests that need nothing running:** `test:routing`, `test:import`, `test:i18n`, `test:password`, `test:blocklist`,
+`test:ai`, `test:email`, `test:captcha`, `test:captcha:risk`, and `test:captcha:attack`, which plays bots against every
+human-check game and prints how often they pass.
+
+**Tests that need a database you can throw away:**
+
+| Command | Covers |
+| --- | --- |
+| `BASE=… SETUP_TOKEN=… npm run test:links` | Schedule, limits, A/B and QR, against a running server with an **empty** database |
+| `BASE=… SETUP_TOKEN=… npm run test:sharing` | Link pages, shared projects and reset links, same setup |
+| `BASE=… SETUP_TOKEN=… npm run test:organise` | Rules, bulk edits, import, export and history, same setup |
+| `DBURL=… npm run test:e2e` | The full API on Postgres. **It deletes every row** |
+| `DBURL=… npm run test:captcha:flow` | The human check from challenge to token, on Postgres |
 
 See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#dev-helper-scripts) for the dev seed helpers.
 
 ## Project layout
 
 ```
-worker/            Hono backend — JSON API, redirect hot path, MCP server, click logging
+worker/            Hono backend: JSON API, redirect hot path, MCP server, click logging
   db/              Drizzle schemas (Postgres + D1 mirror) and the per-request client
   lib/             auth, password (peppered PBKDF2), slug rules, domain scoping, edge cache,
                    settings, rate limiting, human check, account lifecycle, social/SEO, retention
   middleware/      per-request DB, session + API-key auth, CSRF/origin, security headers
-  routes/          auth, links, stats, projects, domains, qr-presets, assets, keys, account, admin
+  durable/         Durable Objects: exact rate limiter and click aggregator
+  routes/          one file per API area (links, stats, projects, domains, webhooks, admin…)
   mcp.ts           MCP server (stateless Streamable HTTP JSON-RPC)
-src/               React SPA (pages, shadcn-style UI)
+src/               React SPA (pages, shadcn-style UI, Thai translation in i18n/)
 shared/            DTOs + brand-page renderers shared by Worker + client
 drizzle/           Generated SQL migrations (drizzle/sqlite mirrors them for D1)
+extension/         Browser extension (Chrome, Edge, Brave), no build step
+scripts/           Deploy, migration and dev helpers
+tests/             Unit tests and live API tests
 docs/              The guides linked above, plus the project website (index.html, served by GitHub Pages)
 ```
 

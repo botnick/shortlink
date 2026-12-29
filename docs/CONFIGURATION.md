@@ -7,7 +7,7 @@ Shortlink has **three** layers of configuration, from least to most flexible:
 3. **Admin settings** (in the `/admin` console) — **live, no redeploy** — the vast majority of knobs.
 
 > **Design rule:** nothing about behavior is hardcoded. Every limit, switch, and threshold is an
-> admin setting. The two `wrangler.jsonc` values below are the *only* things you set outside the app.
+> admin setting. The `wrangler.jsonc` values below are the *only* things you set outside the app, besides the secrets.
 
 ---
 
@@ -17,6 +17,7 @@ Shortlink has **three** layers of configuration, from least to most flexible:
 | --- | --- | --- |
 | `vars.APP_URL` | `https://go.yoursite.com` | **The** canonical origin — every displayed short URL, QR target, and API doc — **and** the single knob for your domain: the deploy derives the Worker's route from this host (`scripts/apply-domain.mjs`). Override **without editing this file** via an `APP_URL` **env var** (Workers Builds → Variables, or local `.dev.vars` / `export`); the value here is just the default. *(No separate "short domain" setting; single source of truth.)* |
 | `vars.DB_DRIVER` | `postgres` or `d1` | Which database driver to use. |
+| `vars.PBKDF2_ITERATIONS` | `20000` | Password hashing cost. The default fits the free plan's 10 ms of CPU; keep it below about 45,000 there. Raise it on Workers Paid. Old hashes upgrade at the next sign-in. |
 | `routes` | *(auto-derived)* | You don't set this. `apply-domain.mjs` adds a `custom_domain` route from `APP_URL`'s host on deploy (none for a `*.workers.dev` host). See [CUSTOM-DOMAINS.md](CUSTOM-DOMAINS.md). |
 
 Plus the resource **bindings**. KV, R2 and D1 **auto-provision by name** on your first
@@ -31,7 +32,7 @@ hand). Ids are not secrets — if you do pin them, commit them.
 | `HYPERDRIVE` | — (opt-in) | `wrangler hyperdrive create …` + paste the id | **[Postgres]** pooled DB connection |
 | `RATE_LIMITER` (Durable Object) | declared in `wrangler.jsonc` | — | Exact rate limiter, and the counter for links with a click limit. Without it the Worker falls back to a KV limiter, and click limits to the stored total. |
 | `CLICK_AGG` (Durable Object) | declared in `wrangler.jsonc` | — | Aggregates clicks for the optional "rollup" logging mode (D1 only). Unused in the default "raw" mode. |
-| `AI` (Workers AI) | declared in `wrangler.jsonc` | — | Powers the optional AI link assistant. No token; falls back to the offline optimizer if absent. |
+| `AI` (Workers AI) | declared in `wrangler.jsonc` | — | Powers the optional AI link assistant. No token; falls back to the offline optimizer if absent. Local dev runs without it (`REMOTE_AI=1 npm run dev` uses the real one, after `npx wrangler login`). |
 | `ASSETS` | automatic | — | Serves the built SPA assets |
 
 ---
@@ -81,13 +82,13 @@ Open or closed (closed by default).
 | --- | --- | --- |
 | Blocked destination domains | — | Links can't point at these (enforced on create, update, import, MCP). |
 | Reserved slugs | — | Extra back-halves nobody can claim. |
-| Links per member | 10,000,000 | Per-user link quota (0 = unlimited). |
+| Links per member | 0 (unlimited) | Per-user link quota. |
 | New links / hour / member | 60 | Link-creation rate limit. |
 | Login attempts / 15 min / IP | 10 | Auth rate limit. |
 | Domains per member | 10 | Custom-domain quota. |
 | Back-half changes per link | 5 | Edit cap (0 = unlimited). |
 | Random slug length | 6 | Length of auto-generated back-halves (3–32). |
-| Closed-account hold (days) | 30 | How long a soft-deleted account is kept before purge. |
+| Closed-account hold (days) | 180 | How long a soft-deleted account is kept before purge. |
 | Email re-signup block (days) | 180 | Extra window the email stays unregistrable after purge. |
 | **Click history retention (days)** | **0 (forever)** | Purge raw click rows older than this to bound the DB. Per-link totals are always kept. |
 | **Analytics export row cap** | **10,000** | Max rows one CSV export returns (0 = disable export). The default fits the Workers free 10 ms-CPU budget; raise it only on a paid plan. |
@@ -117,14 +118,27 @@ across every link for admins (`/api/admin/export/clicks.csv`), both range-scoped
 **Analytics export row cap** above. The stats page can also download its summary as JSON.
 
 ### Public API & MCP
-On/off switches for the bearer-key API and the MCP server, plus the API rate limit and the
-API-keys-per-member quota. Webhooks have their own switch under *Limits & safety*.
+On/off switches for the bearer-key API and the MCP server (both on), requests per minute per key (120)
+and API keys per member (10). Webhooks have their own switch under *Limits & safety*.
 
 ### Human check
-Mode (disabled / invisible / game-only), which warm-up games are in the pool (the last one is always
-the motion game), games per challenge, proof-of-work difficulty, challenge + token TTLs, retry cap, risk thresholds, and the
-per-IP challenge/verify limits. See [human-check-v3.md](human-check-v3.md).
-**Always play one game on sign-up** (on by default) keeps Invisible mode silent for sign-in only.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Mode | Invisible | *Invisible* shows a puzzle only when a sign-in looks risky, *Game only* always shows one, *Disabled* turns the check off. |
+| Always play one game on sign-up | On | Keeps Invisible mode silent for sign-in only. |
+| Enabled games | Motion game | Extra warm-up games. The last puzzle is always the motion game. |
+| Games per challenge | 1 to 2 | The second is added when a request looks risky. |
+| Proof-of-work difficulty (bits) | 16 | Each extra bit doubles the visitor's browser work. |
+| Touch tolerance | Lenient | How far from the target a tap may land. |
+| Challenge / token lifetime | 120 s / 300 s | |
+| Retries per game | 3 | |
+| Risk: log from / reject from | 30 / 60 | Risk score out of 100. |
+| Enforce risk blocking | On | Off only records scores, so you can watch real traffic first. |
+| TLS transport binding, Abuse reputation | On | Extra risk signals. |
+| Challenges / verifies per minute per IP | 10 / 30 | |
+
+How it works and what it can't stop: [HUMAN-CHECK.md](HUMAN-CHECK.md).
 
 ### Custom domains (Cloudflare for SaaS)
 | Setting | Meaning |
@@ -149,13 +163,14 @@ per-IP challenge/verify limits. See [human-check-v3.md](human-check-v3.md).
 
 ## Dev helper scripts
 
-For local development against the database in your `.dev.vars`:
-
 ```bash
-# Mint an API key for an account (prints it once)
+# Mint an API key for an account (prints it once). D1: the deployed database, or yours with --local
+node scripts/seed-api-key-d1.mjs <email> [name] [--local]
+
+# The same on the Postgres database in .dev.vars
 npx tsx scripts/seed-api-key.ts <email> [name]
 
-# Add a verified custom domain to an account
+# Add a verified custom domain to an account (Postgres)
 npx tsx scripts/seed-verified-domain.ts <email> <hostname>
 ```
 

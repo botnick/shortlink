@@ -20,7 +20,11 @@ if (!url) {
   process.exit(1);
 }
 
-const email = process.argv[2] ?? "botnick.xxx@gmail.com";
+const email = process.argv[2];
+if (!email) {
+  console.error("Usage: npx tsx scripts/seed-verified-domain.ts <email>");
+  process.exit(1);
+}
 const hostname = (process.argv[3] ?? "go.example.com").toLowerCase();
 
 const sql = postgres(url, { prepare: false });

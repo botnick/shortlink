@@ -77,7 +77,7 @@ SESSION_SECRET="<paste: openssl rand -hex 32>"
 # Any random token — you'll type it once on the first-run /setup screen.
 SETUP_TOKEN="<paste: openssl rand -hex 16>"
 
-# [Postgres only] Local dev points Hyperdrive straight at your database.
+# [Postgres only] Leave this out on D1. Local dev points Hyperdrive straight at your database.
 # Use sslmode=disable only for a local DB; use require for a real one.
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://USER:PASS@HOST:5432/DB?sslmode=require"
 ```
@@ -271,7 +271,7 @@ custom hostname.
 | --- | --- | --- |
 | **Workers: 100,000 requests/day** | SPA loads, API calls, **every redirect** | The real ceiling — see below |
 | KV: 100k reads/day, 1k writes/day | redirect cache | Reads track redirects; writes are tiny (well under) |
-| D1 free: 5 GB storage, 5M rows read/day, 100k rows written/day | the clicks table | Use retention to bound it; see [current D1 limits](https://developers.cloudflare.com/d1/platform/pricing/) |
+| D1 free: 500 MB per database, 5M rows read/day, 100k rows written/day | the clicks table | Use retention to bound it; see [current D1 limits](https://developers.cloudflare.com/d1/platform/limits/) |
 | R2: 10 GB | QR logos / uploaded OG images | Plenty |
 | Durable Objects: 100k requests/day | login/API/abuse throttling, links with a click limit, rollup logging | Ordinary redirects don't touch them |
 | 50 outgoing requests per run | dead-link checks and webhook retries in the hourly cron | The app stays below it |
@@ -279,7 +279,7 @@ custom hostname.
 **The honest headline:** the **100k Worker-requests/day** cap is the first wall. That's roughly
 a few thousand daily-active dashboard users, *or* ~100k redirects/day — whichever your traffic
 leans toward. For genuinely large traffic (10k+ active users, viral links) you'll want the
-**Workers Paid plan ($5/month**, which includes 10M requests/month and generous D1/Analytics
+**Workers Paid plan ($5/month**, which includes 10M requests/month and generous D1
 limits). No database choice changes this — it's a Workers limit.
 
 **To get the most out of $0:** set a **Click history retention** window so the clicks table
@@ -297,7 +297,7 @@ counts or live feed. Pick it before the high-traffic period (modes don't merge h
 
 The repo ships three workflows under `.github/workflows/`:
 
-- **`ci.yml`** — typecheck + build on every PR/push.
+- **`ci.yml`** — type check, build, API reference check and the unit tests on every pull request and push to `main`.
 - **`bump.yml`** — auto-increments the patch version on each push to `main`.
 - **`deploy.yml`** — builds and deploys on push to `main`; skips cleanly until secrets exist.
 
@@ -312,18 +312,17 @@ your own address. The workflow runs `npm run deploy`, so it also updates the **D
 
 ---
 
-## Upgrading from 0.1.110 or older
+## Upgrading to a newer version
 
-Version 0.1.111 added A/B tests, schedules, click limits, QR scan counts, webhooks, passkeys, two-step
-sign-in, the dead-link check and a new human check.
+Pull the new code (or sync your fork) and run `npm run deploy`. **[D1]** gets its schema updates on the way.
+**[Postgres]** needs `npm run db:migrate` *before* the deploy. Migrations only add, so the running version keeps
+working while you do it.
 
-- **Schema:** two new migrations that only add columns and tables. **[D1]** `npm run deploy` applies
-  them. **[Postgres]** run `npm run db:migrate` first.
-- **Cron:** the trigger changes from daily to hourly (`wrangler.jsonc`). The daily cleanup still runs
-  once, at 03:00 UTC.
-- **QR codes** you already printed keep working and count as clicks. Download them again to have scans
-  counted apart.
-- **Human check:** the last puzzle is now always the motion game, whatever games were selected before.
+Coming from 0.1.110 or older:
+
+- The cron trigger is now hourly instead of daily. The deploy changes it for you.
+- QR codes you already printed keep working and count as clicks. Download them again to have scans counted
+  apart.
 
 ## Updating after a schema change
 
